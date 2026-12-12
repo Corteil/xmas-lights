@@ -1,0 +1,285 @@
+"""Runs the lights app on a Raspberry Pi, in place of a Plasma board.
+
+The app is the same one the boards have. This stands in for what MicroPython
+and the board give it: the clock, the LEDs (a Unicorn HAT, 64 of them), the
+network, and the watchdog (systemd's).
+"""
+import asyncio
+import builtins
+import gc
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+import traceback
+import types
+
+LEDS = 64
+NTP_DONE = "/run/systemd/timesync/synchronized"
+
+
+# -- MicroPython's extras
+
+def _micropython():
+    m = types.ModuleType("micropython")
+    m.viper = m.native = lambda f: f
+    m.const = lambda x: x
+    sys.modules["micropython"] = m
+    builtins.ptr8 = builtins.ptr16 = None       # only used as type names
+    time.ticks_ms = lambda: time.monotonic_ns() // 1000000
+    time.ticks_diff = lambda a, b: a - b
+    asyncio.sleep_ms = lambda ms: asyncio.sleep(ms / 1000)
+    gc.mem_free = free_memory
+
+
+def _line(path, start):
+    try:
+        with open(path) as f:
+            for line in f:
+                if line.strip().startswith(start):
+                    return line.split()
+    except OSError:
+        pass
+    return None
+
+
+def free_memory():
+    found = _line("/proc/meminfo", "MemAvailable")
+    return int(found[1]) * 1024 if found else 0
+
+
+def model():
+    try:
+        with open("/proc/device-tree/model") as f:
+            return f.read().strip("\0\n").split(" Rev")[0]
+    except OSError:
+        return "Raspberry Pi"
+
+
+def ident():
+    found = _line("/proc/cpuinfo", "Serial")
+    return "pi-" + (found[-1] if found else socket.gethostname())[-6:]
+
+
+# -- the LEDs
+
+class Hat:
+    """Takes the place of plasma.WS2812. Each LED has 4 bytes: red, green, blue, spare."""
+
+    def __init__(self, *a, buffer=None, **k):
+        from rpi_ws281x import PixelStrip
+        self.wire = buffer
+        # GPIO 18, 800 kHz, DMA 10. The app has already done brightness and gamma.
+        self.strip = PixelStrip(LEDS, 18, 800000, 10, False, 255, 0)
+        self.strip.begin()
+
+    def update(self):
+        w, s = self.wire, self.strip
+        for i in range(LEDS):
+            o = i * 4
+            s.setPixelColor(i, w[o] << 16 | w[o + 1] << 8 | w[o + 2])
+        s.show()
+
+
+# -- the network, which the system looks after
+
+class Net:
+    def __init__(self, hostname):
+        self.hostname = hostname
+        self.status, self.ip, self.joins, self.address = "joining", None, 0, None
+        self._name = None           # the program that gives out the .local name
+        self._told = None
+
+    def rename(self, hostname):
+        self.hostname = hostname
+
+    def rssi(self):
+        try:
+            with open("/proc/net/wireless") as f:
+                rows = f.read().splitlines()[2:]
+            return int(float(rows[0].split()[3])) if rows else None     # None on a cable
+        except (OSError, ValueError, IndexError):
+            return None
+
+    def look(self):
+        """Our address: the one the system would use to reach the internet. Sends nothing."""
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("192.0.2.1", 9))
+            ip = s.getsockname()[0]
+        except OSError:
+            ip = None
+        finally:
+            s.close()
+        if ip != self.ip:
+            self.ip = ip
+            if ip:
+                self.joins += 1
+                self._no_power_saving()
+                print("online", ip, flush=True)
+        self.status = "online" if ip else "no_wifi"
+
+    def _no_power_saving(self):
+        try:                        # it can add a tenth of a second or more
+            subprocess.run(["iw", "dev", "wlan0", "set", "power_save", "off"],
+                           timeout=5, capture_output=True)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def publish(self):
+        """Keep hostname.local pointing here. Tries again if another board still has it."""
+        want = (self.hostname, self.ip) if self.ip else None
+        running = self._name is not None and self._name.poll() is None
+        if want == self._told and (running or not want):
+            return
+        self.close()
+        self._told = want
+        if want:
+            try:
+                self._name = subprocess.Popen(
+                    ["avahi-publish", "-a", "-R", self.hostname + ".local", self.ip],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+
+    def close(self):
+        if self._name and self._name.poll() is None:
+            self._name.terminate()
+            self._name.wait()
+        self._name = None
+
+    async def run(self):
+        k = 0
+        while True:
+            self.look()
+            if k % 5 == 0:
+                self.publish()
+            k += 1
+            await asyncio.sleep(2)
+
+
+class Watchdog:
+    """systemd restarts us if this is not fed."""
+
+    def __init__(self):
+        self.to = os.environ.get("NOTIFY_SOCKET")
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) if self.to else None
+        self.last = 0
+
+    def say(self, text):
+        if self.sock:
+            try:
+                self.sock.sendto(text.encode(), self.to.replace("@", "\0", 1))
+            except OSError:
+                pass
+
+    def feed(self):
+        if time.monotonic() - self.last > 2:
+            self.last = time.monotonic()
+            self.say("WATCHDOG=1")
+
+
+async def clock(app):
+    """The system keeps the time. Use it once it has been set from the internet."""
+    while True:
+        good = os.path.exists(NTP_DONE)
+        if good:
+            app.set_utc(int(time.time()), 0)
+        await asyncio.sleep(600 if good else 5)
+
+
+# -- starting
+
+def prepare(driver=Hat):
+    """Call before anything in the app is imported."""
+    _micropython()
+    sys.modules["plasma"] = types.SimpleNamespace(WS2812=driver)
+    import board
+    import leds
+    leds.MOST = LEDS
+    board.board_id = ident
+    board.is_2350 = lambda: False
+    board.model = model
+
+
+async def main(root, slot, key, port=80, ssdp=True):
+    import app as lights
+    import fleet
+    import hue
+    import link
+    import patterns
+    import web
+    web.KEEP = 40                   # a Pi has no shortage of connections
+    wdt = Watchdog()
+    app = lights.App(link.open_socket(), root, key=key)
+    app.updater.reset = lambda: stop(app, 0)
+    app.updater.running(slot)
+    import board
+    import events
+    app.events = events.Events(app, 100, root + "/events.json")
+    app.why = board.read_why(root + "/why") or ("update" if app.updater.trial else
+                                                    "power" if time.monotonic() < 180 else "froze")
+    app.events.add("%s started%s" % (app.cfg["name"] or app.id, fleet.WHY.get(app.why, "")))
+    import debuglog
+    app.log = debuglog.Log(root + "/log")
+    app.log.add("event", "%s %s version %s started (%s), process %d" % (
+        app.id, app.cfg["name"], lights.VERSION, app.why, os.getpid()))
+    listen = debuglog.attach(app, app.log, os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.html"))
+    import updates
+    releases = updates.attach(app, root, port)
+    app.net = Net(app.hostname())
+    app.net.look()
+    print(app.id, app.cfg["name"], "version", lights.VERSION, flush=True)
+    for s in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(s, asked, app)
+    for name in patterns.ORDER:
+        patterns.load(name)
+    await web.start(app, root + "/app_" + slot + "/www", port)
+    jobs = [listen, releases, app.lights(wdt.feed), app.net.run(), app.fleet.run(), app.schedules(), clock(app),
+            app.updater.run(lambda: app.net.status == "online")]
+    if ssdp:
+        jobs.append(app.hue.run(hue.open_socket))
+    wdt.say("READY=1")
+    try:
+        await asyncio.gather(*jobs)     # these never end: if one fails, start again
+    except Exception:
+        with open(root + "/error.txt", "w") as f:
+            traceback.print_exc(file=f)
+        traceback.print_exc()
+        board.write_why("error", root + "/why")
+        stop(app, 1)
+
+
+def asked(app):
+    """The system wants us to stop: not a fault, so say so at the next start."""
+    import board
+    if not os.path.exists(app.root + "/why"):
+        board.write_why("asked", app.root + "/why")
+    stop(app, 0)
+
+
+def stop(app, code):
+    """Lights off, settings kept, and out. systemd starts us again after an update."""
+    try:
+        app.state.save()
+        app.events.save()
+        app.leds.off()
+        time.sleep(0.02)
+        app.net.close()
+        app.log.add("event", "stopping")
+        app.log.flush()
+    except Exception as e:
+        print("stopping", repr(e))
+    sys.stdout.flush()
+    os._exit(code)
+
+
+def read_key(root):
+    try:
+        with open(root + "/secrets.json") as f:
+            return json.load(f)["UPDATE_KEY"]
+    except (OSError, ValueError, KeyError):
+        return ""

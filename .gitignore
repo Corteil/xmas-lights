@@ -1,0 +1,21 @@
+# passwords and keys
+secrets.py
+private/
+*.key
+*.pem
+*.der
+*.crt
+# about one home, or made on the way
+PLAN.md
+WEB_PLAN.md
+logs/
+backups/
+dist/
+__pycache__/
+firmware/
+tools/net_test.py
+tools/net_serve.py
+tools/show.py
+tools/count_test.py
+tools/length_check.py
+tools/led_test.py

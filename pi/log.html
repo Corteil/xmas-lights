@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Debug log · Lights</title>
+<style>
+:root{--bg:#0e1512;--card:#18211d;--line:#2b3731;--ink:#eef3ee;--dim:#9db0a5;--lamp:#ffbe6e;--bad:#ff8d7a;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;display:flex;flex-direction:column}
+header{padding:10px 16px;background:#121b17;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+h1{font-size:1.1rem;margin:0 8px 0 0}a{color:var(--lamp)}
+button,input,select{font:inherit;color:inherit;background:#223029;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:4px 12px}
+input{flex:1 1 160px;min-width:0}button[aria-pressed=true]{border-color:var(--lamp);color:var(--lamp)}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+#out{flex:1;overflow:auto;margin:0;padding:8px 16px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+#out div{white-space:pre-wrap;overflow-wrap:anywhere;padding-left:2ch;text-indent:-2ch}.bad{color:var(--bad)}
+#say{color:var(--dim);font-size:.9rem;width:100%;margin:0}
+</style></head><body>
+<header><h1>Debug log</h1><a href="/#status">Back to the lights</a>
+<select id="kind" aria-label="Kind"><option value="">Everything</option><option value="!">Problems</option><option value="web">Web page</option><option value="api">Changes</option><option value="alexa">Alexa</option><option value="udp">Between boards</option><option value="event">Events</option><option value="health">Health</option></select>
+<input id="find" type="search" placeholder="Only lines with…" aria-label="Only lines with">
+<button id="hold" aria-pressed="false">Pause</button><button id="save">Download</button><p id="say" role="status">Loading…</p></header>
+<div id="out" tabindex="0" role="log" aria-live="off" aria-label="Log"></div>
+<script>
+const $=i=>document.getElementById(i),MOST=5000;let all=[],next=0,held=false,busy=false,told=0;
+// "2026-12-12 21:53:14.123 !udp >   text": the mark is at 24, the kind from 25
+const fits=l=>{const k=$('kind').value,f=$('find').value.toLowerCase();return(!k||(k==='!'?l[24]==='!':l.slice(25).startsWith(k)))&&(!f||l.toLowerCase().includes(f))};
+const row=l=>{const d=document.createElement('div');d.textContent=l;if(l[24]==='!')d.className='bad';return d};
+const say=t=>$('say').textContent=t;
+async function get(q){const r=await fetch('/api/log'+q),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(r.status===401?'Log in on the lights page first, then come back here.':j.error||'No answer from the lights');return j}
+function draw(lines,fresh){
+  const o=$('out'),end=o.scrollHeight-o.scrollTop-o.clientHeight<40;
+  if(fresh)o.replaceChildren(...lines.filter(fits).map(row));else o.append(...lines.filter(fits).map(row));
+  if(fresh||end){while(o.children.length>MOST)o.firstChild.remove();o.scrollTop=o.scrollHeight}
+}
+async function more(){
+  if(busy||held||document.hidden)return;busy=true;
+  try{const j=await get('?after='+next);if(j.next<next){all=[];$('out').replaceChildren()}next=j.next;all.push(...j.lines);if(all.length>MOST)all.splice(0,all.length-MOST);draw(j.lines);
+    if(Date.now()>told)say(j.full?'The card is nearly full, so the log is not being kept.':'Live from '+(j.board||'the Pi')+'. Scroll up to read; it follows again at the bottom.')}
+  catch(e){say(e instanceof TypeError?'Cannot reach the lights. Trying again…':e.message)}
+  busy=false;
+}
+$('kind').onchange=$('find').oninput=()=>draw(all,true);
+$('hold').onclick=()=>{held=!held;$('hold').setAttribute('aria-pressed',held);$('hold').textContent=held?'Go on':'Pause';if(!held)more()};
+$('save').onclick=async()=>{
+  $('save').disabled=true;told=1/0;
+  try{
+    const parts=[],names=(await get('?files')).files.slice(0,4).map(f=>f[0]);       // newest first
+    for(const n of names){say('Fetching '+n+'…');let at=0,t=[];while(at!==null){const j=await get('?file='+n+'&at='+at);t.push(j.text);at=j.next}parts.unshift(t.join(''))}
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type:'text/plain'}));a.download='xmas-lights-'+new Date().toISOString().slice(0,16).replace(':','')+'.log';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);say('Downloaded the newest part of the log.')
+  }catch(e){say('Not downloaded: '+e.message)}
+  told=Date.now()+6000;$('save').disabled=false;
+};
+more();setInterval(more,2000);
+</script></body></html>

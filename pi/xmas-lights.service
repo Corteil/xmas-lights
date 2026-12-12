@@ -1,0 +1,25 @@
+[Unit]
+Description=X-mass Lights
+After=network.target avahi-daemon.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/opt/xmas-lights/env/bin/python /opt/xmas-lights/start.py
+# Restarted if it stops, or if the lights have not moved for 20 seconds.
+WatchdogSec=20
+TimeoutStartSec=40
+Restart=always
+RestartSec=2
+# The HAT's LEDs need root. It can write only to its own folder.
+StateDirectory=xmas-lights
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

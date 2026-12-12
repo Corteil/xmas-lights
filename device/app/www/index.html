@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e1512">
+<title>Lights</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1512'/%3E%3Cpath d='M4 9q12 12 24 0' fill='none' stroke='%23568' stroke-width='2'/%3E%3Ccircle cx='8' cy='16' r='4' fill='%23e33'/%3E%3Ccircle cx='16' cy='20' r='4' fill='%23fb5'/%3E%3Ccircle cx='24' cy='16' r='4' fill='%233c6'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#0e1512;--card:#18211d;--line:#2b3731;--ink:#eef3ee;--dim:#9db0a5;--lamp:#ffbe6e;--bad:#ff8d7a}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:1400px;margin:auto;padding:16px 16px 92px;display:grid;gap:16px}
+main>*,.pane,.pane>*{min-width:0}
+.pane,#body,#server{display:grid;gap:16px;align-items:start}
+#tabs{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;background:#121b17;border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+#tabs button{flex:1 1 0;min-width:0;min-height:52px;padding:4px 2px;background:none;border:0;border-radius:0;font-size:.84rem;color:var(--dim)}
+#tabs [aria-selected=true]{color:var(--lamp);font-weight:600;box-shadow:inset 0 2px 0 var(--lamp)}
+#tabs i{font-style:normal;background:var(--bad);color:#1a0d0a;border-radius:9px;padding:0 6px;margin-left:4px;font-weight:600}
+#brand,#side{display:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two button[aria-pressed=true]{border-color:var(--lamp);box-shadow:inset 0 0 0 1px var(--lamp)}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px 10px 9px 0;border-top:1px solid var(--line);vertical-align:top}
+#toplace{background:none;border:0;padding:0;min-height:0;color:var(--lamp);text-decoration:underline}th{border:0;padding-top:0}th button{background:none;border:0;padding:0;min-height:0;color:var(--dim);font-size:.9rem;white-space:nowrap}
+td .nm{background:none;border:0;padding:0;min-height:0;font-weight:600;text-align:left}
+.ill,td.ill{color:var(--bad)}.fine{color:#8fd6a0}
+.more td{border-top:0;padding-top:0}.more dl{margin-bottom:12px}
+#sum ul{margin:8px 0 0;padding-left:20px}#sum b{font-size:1.15rem}
+.list{list-style:none;margin:0;padding:0;max-height:460px;overflow:auto}.list li{display:grid;grid-template-columns:104px 1fr;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.list time{color:var(--dim);font-variant-numeric:tabular-nums}
+input[type=password]{background:#223029;border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px}
+#login{max-width:420px;margin:8vh auto;width:100%}#login input{width:100%;margin:4px 0 14px}
+@media(max-width:899px){#srows .ok{display:none}table,tbody,tr,td{display:block}thead{display:none}tr{border-top:1px solid var(--line);padding:10px 0}tr.more{border:0;padding:0}tbody tr:first-child{border:0}td{border:0;padding:1px 0;display:flex;gap:10px}td[data-h]::before{content:attr(data-h);color:var(--dim);flex:0 0 92px}.more td{display:block}}
+@media(min-width:700px){#glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;align-items:start}#glist .g{margin:0}#glist{margin-bottom:12px}#board,#server{display:block;columns:330px;column-gap:16px}#board>*,#server>*{break-inside:avoid;margin-bottom:16px}}
+@media(min-width:900px){
+main{padding:20px 24px 40px}
+#bar{border-bottom:1px solid var(--line);background:#121b17;position:sticky;top:0;z-index:5}
+#bar>div{max-width:1400px;margin:auto;padding:0 24px;display:flex;align-items:center;gap:28px}
+#brand{display:block;font-size:1.05rem}
+#tabs{position:static;border:0;padding:0;background:none;gap:4px}#tabs button{flex:none;padding:0 16px;min-height:56px;font-size:1rem;border-radius:0}#tabs [aria-selected=true]{box-shadow:inset 0 -3px 0 var(--lamp)}
+#app.pick{display:grid;grid-template-columns:250px minmax(0,1fr);gap:24px;align-items:start}
+.pick #side{display:block;position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto}
+#who{display:none!important}
+#side h3{font-size:.9rem;color:var(--dim);margin:16px 0 4px;font-weight:400}
+#side div{display:flex;gap:6px;margin-bottom:4px}
+#side button{background:none;border-color:transparent;min-height:46px;padding:4px 10px}#side button:hover{border-color:var(--line)}
+#side .nm{flex:1;min-width:0;text-align:left;line-height:1.2;overflow-wrap:anywhere}#side small{display:block;color:var(--dim)}
+#side .nm[aria-pressed=true]{background:#223029;border-color:var(--lamp)}
+#side .sw1{width:52px;padding:0;font-size:.85rem;color:var(--dim)}#side .sw1[aria-pressed=true]{color:var(--lamp);font-weight:600}
+#side .gone{opacity:.55}
+.more dl{grid-template-columns:repeat(3,auto 1fr)}#p-lights{grid-template-columns:minmax(0,1fr) 350px}#p-lights>#ctl{position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto}
+#p-schedules{grid-template-columns:minmax(0,1fr) minmax(0,460px)}#p-schedules.wide{grid-template-columns:1fr}
+#p-schedules.wide #slist{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}#p-schedules.wide .one{margin:0 0 12px}
+#low{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+}
+header{display:flex;align-items:center;gap:12px}
+h1{font-size:1.5rem;margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+h2{font-size:1rem;margin:0 0 12px}
+.col{display:grid;gap:16px;min-width:0}
+.card{background:var(--card);border-radius:14px;padding:16px;min-width:0}
+button,input,select{font:inherit;color:inherit}
+button,select,input[type=text],input[type=number]{background:#223029;border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px}
+button{cursor:pointer}
+button:hover{border-color:var(--dim)}
+button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+#power{min-width:84px;font-weight:600}
+#power[aria-pressed=true]{background:var(--lamp);border-color:var(--lamp);color:#2a1a00}
+.note{background:#33290f;color:#ffe9c4;border-radius:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+#off{background:#3a1d18;color:#ffd9d1}
+#who{display:flex;flex-wrap:wrap;gap:8px}
+#who button{text-align:left;padding:8px 14px;line-height:1.25}
+#who button[aria-pressed=true]{border-color:var(--lamp);box-shadow:inset 0 0 0 1px var(--lamp)}
+#who select{max-width:100%;min-height:58px}#who select.picked{border-color:var(--lamp);box-shadow:inset 0 0 0 1px var(--lamp)}
+#who small{display:block;color:var(--dim)}
+#who .gone{opacity:.55}
+.g{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.g input[type=text]{width:100%;margin-bottom:8px}
+.g label{display:flex;align-items:center;gap:10px;min-height:38px}
+.g input[type=checkbox]{width:22px;height:22px;accent-color:var(--lamp)}
+#pats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+#pats button{text-align:left;padding:10px 12px}
+#pats button[aria-pressed=true]{border-color:var(--lamp);box-shadow:inset 0 0 0 1px var(--lamp)}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:20px}
+.three button[aria-pressed=true]{border-color:var(--lamp);box-shadow:inset 0 0 0 1px var(--lamp)}
+.sw.now input{outline:3px solid var(--lamp);outline-offset:1px}
+fieldset{border:0;padding:0;margin:0 0 18px;min-width:0}legend{font-weight:600;padding:0;margin-bottom:8px}
+#sform input[type=number]{width:76px;padding:10px 8px}#sform .f{grid-template-columns:1fr minmax(0,180px)}
+input[type=time]{background:#223029;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px}
+#sdays button{min-width:44px;padding:8px}#sdays button[aria-pressed=true],.go{background:var(--lamp);border-color:var(--lamp);color:#2a1a00;font-weight:600}
+.ck{display:flex;align-items:center;gap:10px;min-height:38px}.ck input{width:22px;height:22px;accent-color:var(--lamp)}
+.one{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}.one.no{opacity:.6}.one p{margin:2px 0 8px}
+#swho h3{font-size:1rem;margin:12px 0 2px}#swho p{margin:0}#swho label small{color:var(--dim);margin-left:auto;text-align:right}
+.del{color:var(--bad)}.del.sure{background:var(--bad);border-color:var(--bad);color:#1a0d0a;font-weight:600}
+.dots{display:flex;gap:5px;margin-top:8px}
+.dots i{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px #ffffff2e}
+#pats h3{grid-column:1/-1;margin:10px 0 0;font-size:1rem}
+label.s{display:block;margin-bottom:16px}
+label.s span{display:flex;justify-content:space-between;margin-bottom:4px}
+output{color:var(--dim);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--lamp)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sw{position:relative;display:inline-flex}
+.sw input{width:46px;height:46px;padding:2px;border:1px solid var(--line);border-radius:10px;background:#223029;cursor:pointer}
+.sw button{position:absolute;right:-7px;top:-9px;min-height:24px;width:24px;padding:0;border-radius:50%;font-size:14px;line-height:1}
+.f{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center;margin-bottom:12px}
+.f input[type=text]{width:170px}.f input[type=number]{width:100px}
+.f input[type=checkbox]{width:24px;height:24px;accent-color:var(--lamp)}
+p{margin:0 0 12px;color:var(--dim)}
+[id=test] [aria-pressed=true]{border-color:var(--lamp);box-shadow:inset 0 0 0 1px var(--lamp)}
+.sub{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0;color:var(--dim)}
+dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
+#msg{min-height:1.4em;margin:8px 0 0}
+p.bad{color:var(--bad)!important}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="bar"><div><b id="brand">X-mass Lights</b><nav id="tabs" role="tablist" aria-label="Pages" hidden><button role="tab" id="tab-lights" aria-controls="p-lights">Lights</button><button role="tab" id="tab-schedules" aria-controls="p-schedules">Schedules</button><button role="tab" id="tab-groups" aria-controls="p-groups">Groups</button><button role="tab" id="tab-status" aria-controls="p-status">Status</button><button role="tab" id="tab-settings" aria-controls="p-settings">Settings</button></nav></div></div>
+<main>
+<div id="off" class="note" role="status" hidden>Cannot reach the lights. Trying again…</div>
+<div id="alone" class="note" hidden>No server found, so only this board can be controlled.<button id="takeover">Make this board the server</button></div>
+<div id="note" class="note" role="status" hidden></div>
+<form id="login" class="card" hidden><h2>Password</h2><label for="word">The lights have a password.</label><input type="password" id="word" autocomplete="current-password" maxlength="64"><button class="go">Log in</button><p id="lmsg" role="status" style="margin:8px 0 0"></p></form>
+<div id="app" hidden>
+<aside id="side" aria-label="Which lights"></aside>
+<div id="body">
+<div id="setwhich" class="two" role="group" aria-label="Which settings" hidden><button data-s="board">Board settings</button><button data-s="server">Web server settings</button></div>
+<div id="who" role="group" aria-label="Which lights"></div>
+<header id="head"><h1 id="title">Lights</h1><button id="identify" class="live">Identify</button><button id="power" class="live" aria-pressed="false">Off</button></header>
+<section class="card" id="empty" hidden><p id="emptyt" style="margin:0"></p><button id="forget" style="margin-top:12px">Forget this board</button></section>
+<section class="pane" id="p-lights" role="tabpanel" aria-labelledby="tab-lights" hidden>
+<div class="live"><section class="card"><h2>Pattern</h2><div id="pats"></div></section>
+</div>
+<section class="card live" id="ctl">
+<p id="mixed" hidden>These boards are showing different things. A change here sets them all.</p>
+<div class="three" id="choices" role="group" hidden></div>
+<label class="s" style="margin-bottom:8px"><span>Brightness<output id="brightness_o"></output></span><input type="range" id="brightness" min="1" max="100"></label>
+<div class="three" id="levels"><button data-v="30">Low</button><button data-v="60">Normal</button><button data-v="100">Max</button></div>
+<label class="s" id="speedbox"><span><b id="speed_n" style="font-weight:400"></b><output id="speed_o"></output></span><input type="range" id="speed" min="0" max="100"></label>
+<div id="sizebox"><label class="s" style="margin-bottom:8px"><span><b id="size_n" style="font-weight:400"></b><output id="size_o"></output></span><input type="range" id="size"></label>
+<button id="fit" style="margin-bottom:16px">Fit the whole string</button></div>
+<div id="colbox"><h2>Colours</h2><div class="row" id="cols"></div>
+<button id="next" style="margin-top:14px" hidden>Next colour</button>
+<div id="flashbox" style="margin-top:14px"><label class="ck"><input type="checkbox" id="flash"> Flash</label>
+<div id="secbox" class="row"><label for="second">Second colour</label><span class="sw"><input type="color" id="second"></span><button id="black">Black (off)</button></div></div>
+<button id="defaults" style="margin-top:14px">Reset to default colours</button></div>
+</section>
+</section>
+<section class="pane" id="p-schedules" role="tabpanel" aria-labelledby="tab-schedules" hidden>
+<div class="card"><h2>Schedules</h2><p id="snow" role="status"></p><p id="noplace" hidden>For sunset and sunrise, <button id="toplace">set your location</button></p>
+<div id="slist"></div>
+<button id="sadd">Add a schedule</button>
+<p id="smsg" role="status" style="min-height:1.4em;margin:8px 0 0"></p></div>
+<form id="sform" class="card" hidden>
+<h2 id="stitle"></h2>
+<fieldset><legend>Lights</legend><div id="swho" class="g" style="margin:0"></div>
+<div id="sgroup" class="row" style="margin-top:10px" hidden><input type="text" id="sgname" maxlength="24" autocomplete="off" placeholder="Name for these boards" aria-label="Name for a group of the ticked boards" style="flex:1;min-width:130px"><button type="button" id="sgmake">Make a group</button></div></fieldset>
+<fieldset><legend>Days</legend><div id="sdays" class="row"></div></fieldset>
+<fieldset><legend>Turn on</legend><div class="row"><select id="son" aria-label="Turn on"></select><input type="time" id="son_t" aria-label="On time"><label id="son_l"><input type="number" id="son_m" min="1" max="360"> minutes</label></div></fieldset>
+<fieldset><legend>Turn off</legend><div class="row"><select id="soff" aria-label="Turn off"></select><input type="time" id="soff_t" aria-label="Off time"><label id="soff_l"><input type="number" id="soff_m" min="1" max="360"> minutes</label></div></fieldset>
+<fieldset><legend>Dates</legend><label class="ck"><input type="checkbox" id="sdates"> Only between these dates each year</label>
+<div class="row" id="sdbox"><span class="row"><input type="number" id="d1" min="1" max="31" aria-label="First day"><select id="m1" aria-label="First month"></select></span>to<span class="row"><input type="number" id="d2" min="1" max="31" aria-label="Last day"><select id="m2" aria-label="Last month"></select></span></div></fieldset>
+<fieldset><legend>Show</legend><div class="f"><label for="spat">Pattern</label><select id="spat"></select>
+<label for="sbri">Brightness (%)</label><input type="number" id="sbri" min="1" max="100"><label for="sspd" id="sspd_n">Speed</label><input type="number" id="sspd" min="0" max="100"></div>
+<button type="button" id="scopy"></button><p id="scopied" style="margin:8px 0 0"></p></fieldset>
+<div class="row"><button class="go">Save schedule</button><button type="button" id="scancel">Cancel</button><button type="button" id="sdel">Delete</button></div>
+</form>
+</section>
+<section class="pane" id="p-groups" role="tabpanel" aria-labelledby="tab-groups" hidden>
+<div class="card"><h2>Groups</h2><p>A board can be in more than one group.</p>
+<div id="glist"></div>
+<div class="row"><button id="gadd">Add a group</button><button id="gsave">Save groups</button></div>
+<p id="gmsg" role="status" style="min-height:1.4em;margin:8px 0 0"></p>
+</div>
+</section>
+<section class="pane" id="p-status" role="tabpanel" aria-labelledby="tab-status" hidden>
+<div class="card" id="sum" role="status"></div>
+<div class="card" id="upd" hidden><h2>Updates</h2><p id="usay" role="status" style="color:inherit"></p><p id="unotes" style="white-space:pre-line"></p>
+<div class="row"><button id="uall" class="go">Update everything</button><button id="ucheck">Check now</button></div>
+<div class="row" style="margin-top:10px;align-items:center"><label class="ck"><input type="checkbox" id="uauto"> Update by itself, at</label><select id="uhour" aria-label="Hour to update"></select></div></div>
+<div class="card"><h2>Boards</h2><table><thead id="shead"></thead><tbody id="srows"></tbody></table></div>
+<div id="low" class="pane"><div class="card"><h2>What happened</h2><ul class="list" id="evs" tabindex="0" aria-label="What happened"></ul><p id="dlog" hidden style="margin:12px 0 0"><a href="/log" style="color:var(--lamp)">Full debug log</a></p></div>
+<div class="card"><h2>Alexa</h2><p id="asum"></p><dl id="echos"></dl><h2 style="margin-top:16px">Last commands</h2><ul class="list" id="acmds" tabindex="0" aria-label="Last commands"></ul></div></div>
+</section>
+<section class="pane" id="p-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+<div id="board" class="pane">
+<div class="card"><h2>This board</h2><div class="f">
+<label for="name">Name</label><input type="text" id="name" maxlength="24" autocomplete="off">
+<label for="leds">Number of LEDs</label><input type="number" id="leds" min="1" max="600">
+<label for="string">String type</label><select id="string"><option value="dots">Dots<option value="stars">Stars<option value="strip">Strip<option value="other">Other</select>
+<label for="spacing_mm">LED spacing (mm)</label><input type="number" id="spacing_mm" min="5" max="1000">
+<label for="order">Colour order</label><select id="order"><option>RGB<option>RBG<option>GRB<option>GBR<option>BRG<option>BGR</select>
+<label for="amps">Max current (A)</label><input type="number" id="amps" min="0.3" max="3" step="0.1">
+<label for="status_light">Status light (%)</label><input type="number" id="status_light" min="0" max="100">
+<label for="status_sleep">Status light off once connected</label><input type="checkbox" id="status_sleep">
+</div>
+<button id="save">Save settings</button>
+<p id="msg" role="status"></p></div>
+<div class="card"><div id="test"><h2>Test the colours</h2>
+<p>The whole string lights in the colour you press. If you see a different colour, press Set colours.</p>
+<div id="trow" class="row"><button data-c="0">Red</button><button data-c="1">Green</button><button data-c="2">Blue</button><button id="tstop">Stop</button><button id="tset">Set colours</button></div>
+<div id="tbox" hidden><p id="tq" role="status"></p><div class="row"><button data-s="R">Red</button><button data-s="G">Green</button><button data-s="B">Blue</button><button id="tcancel">Cancel</button></div></div>
+</div>
+</div>
+<div class="card"><div id="find"><h2>Find the number of LEDs</h2>
+<p>One white LED is lit. Move it along until it is the last one on the string, then use that number.</p>
+<button id="fstart">Start</button>
+<div id="fbox" hidden>
+<label class="s"><span>LED<output id="find_o"></output></span><input type="range" id="findr" min="1" max="600"></label>
+<div class="row"><button data-step="-10">−10</button><button data-step="-1">−1</button><button data-step="1">+1</button><button data-step="10">+10</button><button id="fuse">Use this number</button><button id="fstop">Cancel</button></div>
+</div></div>
+</div>
+<div class="card"><h2>About this board</h2><dl id="info"></dl><div class="row" style="margin-top:14px"><button id="promote">Make this board the server</button><button id="restart"></button></div></div>
+</div>
+<div id="server" hidden>
+<div class="card"><h2>Server</h2><p>The server runs this page, answers Alexa and leads the other boards.</p>
+<div class="f"><label for="which">Server</label><select id="which"></select><label for="host">Page name</label><input type="text" id="host" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+<p id="hostat"></p><div class="row"><button id="hsave">Save page name</button><button id="wmove" hidden>Move the server</button></div><p id="hmsg" role="status" style="margin:8px 0 0"></p><dl id="sinfo" style="margin-top:14px"></dl></div>
+<div class="card"><h2>Alexa</h2><label class="ck"><input type="checkbox" id="aon"> Let Alexa control the lights</label>
+<div id="abox"><div class="f" style="margin-top:10px"><label for="aname">Name for all the lights</label><input type="text" id="aname" maxlength="24" autocomplete="off"></div>
+<label class="ck"><input type="checkbox" id="apat"> Offer each pattern as a light</label><p id="asay"></p></div>
+<button id="asave">Save</button><button id="ajoin" hidden>Let an Echo join</button><p id="amsg" role="status" style="margin:8px 0 0"></p></div>
+<div class="card" id="place"><h2>Location and time</h2><p id="pnow"></p>
+<button id="gps">Use my phone's GPS</button>
+<form id="pform" class="row" style="margin-top:10px"><input type="text" id="pcode" autocomplete="postal-code" placeholder="Postcode or town" aria-label="Postcode or town" style="flex:1;min-width:130px"><select id="pland" aria-label="Country" style="max-width:100%"></select><button>Look up</button></form>
+<p id="pmsg" role="status" style="margin:8px 0 0"></p><button id="psave" class="go" hidden>Use this place</button></div>
+<div class="card"><h2>Password</h2><label class="ck"><input type="checkbox" id="pon"> Ask for a password</label><p id="pinfo"></p>
+<form id="pwf" hidden><input type="text" name="username" value="lights" autocomplete="username" hidden><div id="oldbox"><label for="oldp">Present password</label><br><input type="password" id="oldp" maxlength="64" autocomplete="current-password" style="margin:4px 0 12px"></div>
+<div id="newbox"><label for="newp">New password</label><br><input type="password" id="newp" maxlength="64" autocomplete="new-password" style="margin:4px 0 12px"><br><label for="newp2">New password again</label><br><input type="password" id="newp2" maxlength="64" autocomplete="new-password" style="margin:4px 0 12px"></div>
+<div class="row"><button class="go" id="pgo"></button><button type="button" id="pno">Cancel</button></div></form>
+<div class="row" id="pbtns"><button id="pchange">Change password</button><button id="pout">Log out everywhere else</button></div><p id="wmsg" role="status" style="margin:8px 0 0"></p></div>
+</div>
+</section>
+</div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let pats=[],st={},cfg={},queue=null,sending=false,dragging=false;
+let boards=[],groups=[],me='',isServer=true,sel='',tab='lights',part='board',before='',locked=false;
+const nameOf=b=>b.name||b.id,online=()=>boards.filter(b=>b.online);
+// Which boards does the choice cover?
+function chosen(){
+  if(sel==='all')return boards;
+  if(sel.startsWith('group:')){const g=groups.find(g=>'group:'+g.id===sel);return g?boards.filter(b=>g.boards.includes(b.id)):[]}
+  return boards.filter(b=>b.id===sel);
+}
+const single=()=>sel!=='all'&&!sel.startsWith('group:');
+const url=what=>'/api/boards/'+encodeURIComponent(sel).replace('%3A',':')+'/'+what;
+const look=s=>JSON.stringify([s.on,s.pattern,s.brightness,s.speed,s.colours,s.size,s.pick,s.flash,s.second,s.choice]);
+async function call(path,body){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);
+  try{
+    const r=await fetch(path,body===undefined?{signal:c.signal}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:c.signal});
+    const j=await r.json();
+    $('off').hidden=true;
+    if(r.status===401)lock();
+    if(!r.ok)throw Object.assign(new Error(j.error||'Error'),{told:true});
+    return j;
+  }catch(e){if(!e.told)$('off').hidden=false;throw e}
+  finally{clearTimeout(t)}
+}
+// Sliders send the newest value only, one request at a time.
+async function send(change){
+  Object.assign(st,change);draw();
+  queue=Object.assign(queue||{},change);
+  if(sending)return;
+  sending=true;
+  while(queue){
+    const q=queue,to=sel;queue=null;
+    try{const r=await call(url('state'),q);missed(r.missed)}catch(e){if(e.told)note(e.message);break}
+    if(to!==sel)break;
+  }
+  sending=false;refresh();
+}
+function note(t){$('note').textContent=t||'';$('note').hidden=!t}
+function missed(ids){note(ids&&ids.length?'Not changed, as offline: '+ids.map(i=>nameOf(boards.find(b=>b.id===i)||{id:i})).join(', '):'')}
+const say=(t,bad)=>{$('msg').textContent=t;$('msg').className=bad?'bad':''};
+// The string (the longest, for several boards) in 100 mm steps, as sizes are.
+const length=()=>Math.max(10,...chosen().filter(b=>b.online).map(b=>b.leds*b.spacing_mm/100));
+const USUAL={dots:100,stars:150,strip:17};     // mm; a strip with 60 LEDs a metre
+$('string').onchange=()=>{const m=USUAL[$('string').value];if(m)$('spacing_mm').value=m};
+const pat=()=>pats.find(p=>p.key===st.pattern)||{};
+function dots(colours){
+  const d=document.createElement('span');d.className='dots';
+  const c=colours.length?colours:['#ff0000','#ffbe6e','#00ff00','#00c8ff','#9600dc'];
+  for(let i=0;i<8;i++){const x=document.createElement('i');x.style.background=c[i%c.length];d.append(x)}
+  return d;
+}
+function build(){
+  let group;
+  $('pats').replaceChildren(...pats.flatMap(p=>{
+    const b=document.createElement('button');b.append(p.name,dots(p.colours));b.dataset.key=p.key;
+    b.onclick=()=>{
+      // Solid again: on to its next colour
+      if(p.pick&&st.pattern===p.key&&st.on&&st.colours)return nextColour();
+      if(st.pattern!==p.key){delete st.colours;delete st.size;delete st.pick;delete st.flash;delete st.second;delete st.choice}
+      send({pattern:p.key,on:true})};
+    if(!p.group||p.group===group)return[b];
+    const h=document.createElement('h3');h.textContent=group=p.group;return[h,b];
+  }));
+}
+// What the slider changes in this pattern, and how fast that is.
+const speeds=p=>p.speed&&(!p.flash||st.flash);
+function drawSpeed(){
+  const p=pat(),k=2**((st.speed-50)/25);$('speedbox').hidden=!speeds(p);if(!speeds(p))return;
+  const s=p.speed[1]/1000/k;$('speed_n').textContent=p.speed[0];
+  setv('speed',st.speed,p.speed[1]?'every '+(s<10?s.toFixed(1):Math.round(s))+' s':k.toFixed(k<1?2:1)+'× normal');
+}
+function setv(id,v,text){if(document.activeElement!==$(id)||!dragging)$(id).value=v;$(id+'_o').textContent=text}
+function draw(){
+  $('power').textContent=st.on?'On':'Off';$('power').setAttribute('aria-pressed',!!st.on);
+  for(const b of $('pats').querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.key===st.pattern);
+  setv('brightness',st.brightness,st.brightness+'%');drawSpeed();
+  for(const b of $('levels').children)b.setAttribute('aria-pressed',+b.dataset.v===st.brightness);
+  const p=pat();
+  $('sizebox').hidden=!p.size;
+  if(p.size){const s=st.size||p.size[0];$('size_n').textContent=p.size_name;$('size').min=p.size[1];$('size').max=Math.min(p.size[2],Math.max(100,Math.round(length()*2)));setv('size',s,(s/10).toFixed(1)+' m'+(single()&&cfg.spacing_mm?', '+Math.round(s*100/cfg.spacing_mm)+' LEDs':''))}
+  $('choices').hidden=!p.choices;
+  if(p.choices){$('choices').setAttribute('aria-label',p.choice_name);$('choices').replaceChildren(...p.choices.map(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.setAttribute('aria-pressed',k===(st.choice||p.choices[0][0]));b.onclick=()=>{send({choice:k});$('choices').querySelector('[data-k='+k+']').focus()};return b}))}
+  $('flashbox').hidden=!p.flash;$('flash').checked=!!st.flash;$('secbox').hidden=!st.flash;
+  if(document.activeElement!==$('second'))$('second').value=st.second||'#000000';
+  drawCols(p);
+}
+const nextColour=()=>send({pick:((st.pick||0)+1)%st.colours.length});
+function drawCols(p){
+  $('next').hidden=!p.pick||(st.colours||[]).length<2;
+  const c=st.colours||p.colours||[];
+  $('colbox').hidden=!(p.colours||[]).length;
+  $('defaults').disabled=JSON.stringify(c)===JSON.stringify(p.colours)&&(st.second||'#000000')==='#000000';
+  const key=JSON.stringify([p.key,c,st.pick]);
+  if($('cols').dataset.key===key)return;
+  if($('cols').contains(document.activeElement)&&document.activeElement.type==='color'&&$('cols').dataset.n==c.length&&$('cols').dataset.p===p.key)return;
+  Object.assign($('cols').dataset,{key,n:c.length,p:p.key});
+  const set=n=>send({colours:n});
+  const kids=c.map((v,i)=>{
+    const s=document.createElement('span');s.className='sw'+(p.pick&&i===(st.pick||0)&&c.length>1?' now':'');
+    const x=document.createElement('input');x.type='color';x.value=v;x.setAttribute('aria-label','Colour '+(i+1));
+    x.oninput=()=>{const n=[...(st.colours||c)];n[i]=x.value;set(n)};
+    s.append(x);
+    if(c.length>1){const d=document.createElement('button');d.textContent='×';d.setAttribute('aria-label','Remove colour '+(i+1));d.onclick=()=>set((st.colours||c).filter((_,k)=>k!==i));s.append(d)}
+    return s;
+  });
+  if(c.length<10){const a=document.createElement('button');a.textContent='Add';a.onclick=()=>set([...(st.colours||c),'#ffbe6e']);kids.push(a);const k=document.createElement('button');k.textContent='Add black (off)';k.onclick=()=>set([...(st.colours||c),'#000000']);kids.push(k)}
+  $('cols').replaceChildren(...kids);
+}
+function drawCfg(){
+  for(const k of ['name','leds','string','spacing_mm','order','status_light'])$(k).value=cfg[k];
+  $('amps').value=cfg.limit_ma/1000;
+  $('status_sleep').checked=cfg.status_sleep;
+}
+function drawInfo(b){
+  const i=b.info;pairs($('info'),facts(b));
+  $('findr').max=$('leds').max=i.most_leds;
+  $('promote').hidden=b.role==='server'&&isServer;
+}
+function choose(to){if(!$('fbox').hidden)stop();if(testing!==null)test(null);sel=to;queue=null;note('');say('');before='';address();show(true)}
+const newGroup=()=>{go('groups');$('gadd').click()};
+// The same list down the side of a wide screen, with a switch for each.
+function drawSide(list){
+  const key=JSON.stringify(list.map(([i,n,b])=>[i,n,b.map(x=>[x.online,x.state&&[x.state.on,x.state.pattern]])]))+sel+tab;
+  if($('side').dataset.key===key)return;$('side').dataset.key=key;
+  const f=document.activeElement,had=$('side').contains(f)?[f.dataset.id,f.className]:null,kids=[];let kind='';
+  for(const [id,name,bs] of list){
+    const k=id==='all'?'':id.startsWith('group:')?'Groups':'Boards';
+    if(k!==kind){kind=k;const h=document.createElement('h3');h.textContent=k;kids.push(h)}
+    const up=bs.filter(b=>b.online),on=up.filter(b=>b.state.on),d=document.createElement('div'),b=document.createElement('button'),t=document.createElement('small');
+    const shows=[...new Set(on.map(b=>b.state.pattern))];
+    t.textContent=!bs.length?'empty':!up.length?'offline':(!on.length?'off':shows.length>1?'different patterns':(pats.find(p=>p.key===shows[0])||{}).name)+(k==='Boards'||up.length===bs.length?'':', '+(bs.length-up.length)+' offline');
+    b.className='nm'+(up.length?'':' gone');b.append(name,t);b.dataset.id=id;b.setAttribute('aria-pressed',id===sel);b.onclick=()=>choose(id);d.append(b);
+    if(up.length&&tab==='lights'){const w=document.createElement('button');w.className='sw1';w.dataset.id=id;w.textContent=on.length?'On':'Off';w.setAttribute('aria-pressed',!!on.length);w.setAttribute('aria-label',name+(on.length?', on':', off'));
+      w.onclick=async()=>{w.disabled=true;try{missed((await call('/api/boards/'+encodeURIComponent(id).replace('%3A',':')+'/state',{on:!on.length})).missed)}catch(e){if(e.told)note(e.message)}delete $('side').dataset.key;refresh().catch(()=>{})};d.append(w)}
+    kids.push(d);
+  }
+  if(isServer&&tab==='lights'){const b=document.createElement('button');b.textContent='Make a group…';b.style.color='var(--dim)';b.onclick=newGroup;kids.push(b)}
+  $('side').replaceChildren(...kids);
+  if(had){const b=[...$('side').querySelectorAll('button')].find(b=>b.dataset.id===had[0]&&b.className===had[1]);if(b)b.focus()}
+}
+function drawWho(){
+  const list=[],many={};
+  if(tab!=='settings'&&isServer&&boards.length>1)list.push(['all','All lights',boards]);
+  if(tab!=='settings')for(const g of groups)list.push(['group:'+g.id,g.name,boards.filter(b=>g.boards.includes(b.id))]);
+  for(const b of boards)list.push([b.id,nameOf(b),[b]]);
+  drawSide(list);
+  const key=JSON.stringify(list.map(([i,n,b])=>[i,n,b.map(x=>[x.online,x.state&&x.state.on])]))+sel+(tab==='settings');
+  const busy=document.activeElement;
+  // Not while a drop-down is in use, or it would close.
+  if($('who').dataset.key===key||(busy.tagName==='SELECT'&&$('who').contains(busy)&&$('who').dataset.sel===sel))return;
+  $('who').dataset.key=key;$('who').dataset.sel=sel;
+  const had=$('who').contains(document.activeElement)?document.activeElement.dataset.id:null;
+  // More than six groups or boards: a drop-down instead of a button each.
+  const kind=id=>id==='all'?'':id.startsWith('group:')?'group':'board';
+  const count={group:tab==='settings'?0:groups.length,board:boards.length},parts=[];
+  // Groups are a drop-down whenever boards are, even with none made yet.
+  for(const k of ['group','board'])if(count[k]>6||(k==='group'&&tab!=='settings'&&isServer&&count.board>6)){
+    const s=document.createElement('select');s.dataset.id=k;s.setAttribute('aria-label','Choose a '+k);
+    s.append(new Option('Choose a '+k+'…',''));s.options[0].disabled=true;many[k]=s;
+  }
+  for(const row of list){const s=many[kind(row[0])];if(!s)continue;
+    const up=row[2].filter(x=>x.online),on=up.filter(x=>x.state.on).length;
+    s.append(new Option(row[1]+' ('+(!row[2].length?'empty':!up.length?'offline':kind(row[0])==='board'?(on?'on':'off'):on+' of '+row[2].length+' on')+')',row[0]))}
+  if(many.group)many.group.append(new Option('Make a group…','make'));
+  for(const k in many){const s=many[k],mine=kind(sel)===k;s.value=mine?sel:'';s.className=mine?'picked':'';s.onchange=()=>{
+    if(s.value!=='make')return choose(s.value);
+    s.value=mine?sel:'';s.blur();
+    newGroup();
+  }}
+  for(const row of list){const k=kind(row[0]);if(!many[k])parts.push(chip(row));else if(!parts.includes(many[k]))parts.push(many[k])}
+  if(many.group&&!parts.includes(many.group))parts.splice(1,0,many.group);
+  function chip([id,name,bs]){
+    const b=document.createElement('button'),t=document.createElement('small'),up=bs.filter(x=>x.online),on=up.filter(x=>x.state.on).length;
+    t.textContent=!bs.length?'empty':!up.length?'offline':id===bs[0].id?(on?'on':'off'):on===up.length?bs.length+' on':on?on+' of '+bs.length+' on':'off';
+    b.append(name,t);b.dataset.id=id;b.setAttribute('aria-pressed',id===sel);if(!up.length)b.className='gone';
+    b.onclick=()=>choose(id);return b;
+  }
+  $('who').replaceChildren(...parts);
+  if(had){const b=[...$('who').children].find(b=>b.dataset.id===had);if(b)b.focus()}
+}
+// Put the newest from the boards on the page. fresh: a different choice was made.
+function show(fresh){
+  if(!chosen().length&&!(sel.startsWith('group:')&&groups.some(g=>'group:'+g.id===sel))){sel=isServer&&boards.length>1?'all':me;fresh=true}
+  const all=chosen(),up=all.filter(b=>b.online),lead=up.find(b=>b.id===me)||up[0],one=single()?all[0]:null;
+  drawWho();
+  $('alone').hidden=isServer;
+  const title=one?nameOf(one):sel==='all'?'All lights':(groups.find(g=>'group:'+g.id===sel)||{}).name||'Lights';
+  $('title').textContent=title;document.title=tab==='lights'?title:NAMES[tab]+' · Lights';
+  const picks=tab==='lights'||(tab==='settings'&&part==='board');
+  for(const e of document.querySelectorAll('.live'))e.hidden=!lead;
+  $('empty').hidden=!!lead||!picks;
+  $('emptyt').textContent=!all.length?'There are no boards in this group yet. Add some under Groups.':one?'This board is offline. Check that it has power.':'None of these boards is online.';
+  $('forget').hidden=!(one&&!one.online&&isServer);
+  $('board').hidden=part!=='board'||!(one&&lead);
+  $('tab-schedules').hidden=$('tab-groups').hidden=!isServer;$('setwhich').hidden=tab!=='settings'||!isServer;
+  drawBadge();if(tab==='status')drawStatus();
+  if(!lead)return;
+  if(!sending&&!dragging)st=JSON.parse(JSON.stringify(lead.state));
+  $('mixed').hidden=new Set(up.map(b=>look(b.state))).size<2||sending;
+  cfg=one||lead;
+  if(one){if(fresh||tab!=='settings')drawCfg();drawInfo(one)}
+  draw();
+}
+let last=0,moving=false;
+async function refresh(fresh){
+  const n=++last,r=await call('/api/boards');
+  if(n!==last)return;
+  boards=r.boards;groups=r.groups;me=r.me;isServer=r.server;
+  if(tab!=='groups'&&JSON.stringify(edit)===asSaved)drawGroups();
+  show(fresh);
+}
+// --- Tabs. The address holds the tab and the choice: #lights/group:1, #settings/server
+const NAMES={lights:'Lights',schedules:'Schedules',groups:'Groups',status:'Status',settings:'Settings'};
+function address(add){
+  const h='#'+tab+(tab==='lights'?'/'+encodeURIComponent(sel).replace('%3A',':'):tab==='settings'?'/'+(part==='server'?'server':encodeURIComponent(sel)):'');
+  if(h!==location.hash)history[add?'pushState':'replaceState'](null,'',h);
+}
+function go(to,what,quiet){
+  if(tab==='settings'&&(to!=='settings'||what==='server')){if(!$('fbox').hidden)stop();if(testing!==null)test(null);if(before&&to!=='settings'){sel=before;before=''}}
+  if(!isServer&&(to==='schedules'||to==='groups'))to='lights';
+  tab=to;
+  if(to==='lights'&&what)sel=what;
+  if(to==='settings'){
+    part=what==='server'&&isServer?'server':'board';
+    if(what&&what!=='server'&&what!=='board'){if(!before)before=sel;sel=what}
+    // settings are for one board, so come back to the group or all afterwards
+    if(part==='board'&&!single()){before=sel;sel=me}
+  }
+  for(const t in NAMES){const b=$('tab-'+t),on=t===tab;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;$('p-'+t).hidden=!on}
+  const picks=tab==='lights'||(tab==='settings'&&part==='board');
+  $('app').className=picks?'pick':'';$('who').hidden=$('head').hidden=!picks;$('power').style.display=tab==='settings'?'none':'';
+  $('server').hidden=part!=='server';for(const b of $('setwhich').children)b.setAttribute('aria-pressed',b.dataset.s===part);
+  say('');note('');if(!quiet)address(true);
+  if(tab==='groups'&&JSON.stringify(edit)===asSaved)drawGroups();
+  if(tab==='schedules'&&$('sform').hidden)loadS().catch(()=>{});
+  if(tab==='status')loadStatus();
+  if(tab==='settings'&&part==='server')loadServer();
+  if(boards.length)show(true);
+  if(!quiet)scrollTo(0,0);
+}
+function route(){
+  const[a,...b]=location.hash.slice(1).split('/'),what=decodeURIComponent(b.join('/'));
+  if(NAMES[a])return go(a,what,true);
+  go('lights',decodeURIComponent(location.hash.slice(1)),true);      // an address from before there were tabs
+}
+addEventListener('popstate',()=>{if(!locked){before='';route()}});
+for(const t in NAMES)$('tab-'+t).onclick=()=>{if(t!==tab)go(t)};
+$('tabs').onkeydown=e=>{
+  const l=Object.keys(NAMES).filter(t=>!$('tab-'+t).hidden),i=l.indexOf(tab),n={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:l.length-1}[e.key];
+  if(n===undefined)return;e.preventDefault();const t=l[(n+l.length)%l.length];go(t);$('tab-'+t).focus();
+};
+for(const b of $('setwhich').children)b.onclick=()=>go('settings',b.dataset.s);
+// --- Password
+function lock(){if(locked)return;locked=true;$('app').hidden=$('tabs').hidden=true;$('login').hidden=false;note('');$('word').focus()}
+$('login').onsubmit=async e=>{
+  e.preventDefault();const b=$('login').querySelector('button');b.disabled=true;$('lmsg').className='';$('lmsg').textContent='Checking…';
+  try{await call('/api/login',{password:$('word').value});$('word').value='';$('lmsg').textContent='';locked=false;$('login').hidden=true;start()}
+  catch(e){$('lmsg').className='bad';$('lmsg').textContent=e.told?e.message[0].toUpperCase()+e.message.slice(1):'Cannot reach the lights'}
+  b.disabled=false;
+};
+// --- Status
+let stat={ago:{},events:[],alexa:{echos:{},log:[]}},order=['name',1],open={};
+const span=s=>s<90?Math.round(s)+' s':s<5400?Math.round(s/60)+' min':s<129600?(s/3600).toFixed(s<36000?1:0)+' h':Math.round(s/86400)+' days';
+const mine=()=>(boards.find(b=>b.id===me&&b.info)||{info:{}}).info.version;
+// What is wrong with a board, the worst first. [how bad, text]
+function wrong(b){
+  const i=b.info||{},out=[],ago=stat.ago[b.id];
+  if(!b.online)return[[9,'is offline'+(ago?', last heard '+span(ago)+' ago':'')]];
+  if((i.why==='froze'||i.why==='error')&&i.uptime<86400)out.push([7,(i.why==='froze'?'stopped working and restarted itself ':'restarted after an error ')+span(i.uptime)+' ago']);
+  if(i.failed)out.push([6,'went back to its old version: the last update did not work']);
+  if(i.signal!=null&&i.signal<-75)out.push([5,'has a weak Wi-Fi signal ('+i.signal+' dBm)']);
+  if(i.version!==mine()&&!i.trial)out.push([3,'has version '+i.version+', not '+mine()]);
+  return out;
+}
+function drawBadge(){const n=boards.filter(b=>wrong(b).length).length+(stat.update&&stat.update.new?1:0),t=$('tab-status');t.textContent='Status';if(n){const i=document.createElement('i');i.textContent=n;t.append(i)}t.setAttribute('aria-label','Status'+(n?', '+n+(n>1?' boards need':' board needs')+' a look':''))}
+async function loadStatus(){try{stat=await call('/api/status');drawStatus()}catch(e){}}
+const facts=b=>{const i=b.info;return{Job:b.role==='server'?'Server':'Client',Board:i.board,ID:b.id,Address:i.ip||'–',Version:i.version+(i.trial?' (on trial)':i.failed?' (the last update did not work)':''),Signal:i.signal==null?'cable':i.signal+' dBm','Running for':span(i.uptime)+({power:', since the power came on',froze:', since it stopped working',error:', since an error',update:', since an update',asked:', since it was asked to restart'}[i.why]||''),'Wi-Fi joined':i.joins===1?'once':i.joins+' times','Power in use':'about '+(i.ma/1000).toFixed(2)+' A of '+b.limit_ma/1000+' A','Free memory':i.memory>1e8?Math.round(i.memory/1048576)+' MB':Math.round(i.memory/1024)+' KB','Slowest picture':i.slowest_ms+' ms'}};
+const pairs=(el,o)=>el.replaceChildren(...Object.entries(o).flatMap(([k,v])=>{const a=document.createElement('dt'),d=document.createElement('dd');a.textContent=k;d.textContent=v;return[a,d]}));
+const COLS=[['name','Name',b=>nameOf(b).toLowerCase()],['up','Online',b=>b.online?0:1],['shows','Showing',b=>b.state?(b.state.on?b.state.pattern:'~'):'~~'],['signal','Signal',b=>b.info?-(b.info.signal??0):999],['uptime','Running for',b=>b.info?b.info.uptime:0],['ma','Power',b=>b.info?-b.info.ma:0],['version','Version',b=>b.info?b.info.version:''],['ip','Address',b=>b.info&&b.info.ip?+b.info.ip.split('.')[3]:999]];
+function drawStatus(){
+  const bad=boards.flatMap(b=>wrong(b).map(w=>[w[0],nameOf(b)+' '+w[1]])).sort((a,b)=>b[0]-a[0]),up=online().length,h=document.createElement('b');
+  h.textContent=up===boards.length?(up>1?'All '+up+' online':'Online'):up+' of '+boards.length+' online';h.className=bad.length?'':'fine';
+  const ul=document.createElement('ul');ul.append(...bad.map(w=>{const l=document.createElement('li');l.textContent=w[1];if(w[0]>4)l.className='ill';return l}));
+  const text=h.textContent+JSON.stringify(bad);
+  if($('sum').dataset.t!==text){$('sum').dataset.t=text;$('sum').replaceChildren(h,...(bad.length?[ul]:[]))}
+  const focus=document.activeElement,fid=$('p-status').contains(focus)?focus.dataset.f:null;
+  const hr=document.createElement('tr');hr.append(...COLS.map(([k,n])=>{const t=document.createElement('th'),b=document.createElement('button');t.scope='col';b.textContent=n+(order[0]===k?(order[1]>0?' ▾':' ▴'):'');b.dataset.f='h'+k;t.setAttribute('aria-sort',order[0]!==k?'none':order[1]>0?'ascending':'descending');b.onclick=()=>{order=[k,order[0]===k?-order[1]:1];drawStatus()};t.append(b);return t}));
+  $('shead').replaceChildren(hr);
+  const f=COLS.find(c=>c[0]===order[0])[2],rows=[...boards].sort((a,b)=>{const x=f(a),y=f(b);return(x<y?-1:x>y?1:nameOf(a)<nameOf(b)?-1:1)*order[1]});
+  const keep=$('srows').querySelector('.sure');if(keep)return;          // a button is waiting for its second press
+  $('srows').replaceChildren(...rows.flatMap(b=>{
+    const tr=document.createElement('tr'),i=b.info||{},s=b.state,ago=stat.ago[b.id];
+    const cell=(h,t,ill,key)=>{const d=document.createElement('td');if(h)d.dataset.h=h;d.append(t);d.className=ill?'ill':key?'':'ok';tr.append(d)};
+    const n=document.createElement('button');n.className='nm';n.textContent=(open[b.id]?'▾ ':'▸ ')+nameOf(b)+(b.role==='server'?' (server)':'');n.setAttribute('aria-expanded',!!open[b.id]);n.dataset.f='b'+b.id;n.onclick=()=>{open[b.id]=!open[b.id];drawStatus()};cell('',n,0,1);
+    cell('Online',b.online?'Yes':ago?'No, '+span(ago)+' ago':'No',!b.online);
+    cell('Showing',!s||!b.online?'–':s.on?(pats.find(p=>p.key===s.pattern)||{}).name+', '+s.brightness+'%':'Off',0,b.online);
+    cell('Signal',!b.online?'–':i.signal==null?'cable':i.signal+' dBm',b.online&&i.signal<-75);
+    cell('Running for',b.online?span(i.uptime):'–',b.online&&wrong(b).some(w=>w[0]===7));
+    cell('Power',b.online?(i.ma/1000).toFixed(2)+' of '+b.limit_ma/1000+' A':'–');
+    cell('Version',i.version||'–',b.online&&i.version!==mine());cell('Address',i.ip||'–');
+    if(!open[b.id])return[tr];
+    const m=document.createElement('tr'),d=document.createElement('td'),dl=document.createElement('dl'),r=document.createElement('div');m.className='more';d.colSpan=8;r.className='row';
+    if(b.info)pairs(dl,facts(b));
+    const a=document.createElement('button');a.textContent='Control';a.onclick=()=>go('lights',b.id);a.dataset.f='c'+b.id;r.append(a);
+    if(b.online){const c=document.createElement('button');c.textContent='Settings';c.dataset.f='s'+b.id;c.onclick=()=>go('settings',b.id);const x=document.createElement('button');x.dataset.f='r'+b.id;twice(x,'Restart',()=>restart(b),'Press again to restart');r.append(c,x)}
+    d.append(dl,r);m.append(d);return[tr,m];
+  }));
+  if(fid){const e=$('p-status').querySelector('[data-f="'+fid+'"]');if(e)e.focus()}
+  const line=(t,x)=>{const l=document.createElement('li'),a=document.createElement('time');a.textContent=t;l.append(a,x);return l},z={timeZone:zone()};
+  const when=u=>u?new Date(u*1000).toLocaleString('en-GB',{...(stat.utc-u>64800?{day:'numeric',month:'short'}:{}),hour:'2-digit',minute:'2-digit',...z}):'–';
+  const ev=stat.events.map(e=>line(when(e[0]),e[1]));$('evs').replaceChildren(...(ev.length?ev:[line('','Nothing yet')]));
+  const al=stat.events.filter(e=>e[1].startsWith('Alexa: ')).slice(0,12).map(e=>line(when(e[0]),e[1].slice(7)));$('acmds').replaceChildren(...(al.length?al:[line('','None yet')]));
+  $('dlog').hidden=!stat.log;drawUpd(stat.update);
+  const ec=Object.entries(stat.alexa.echos);
+  $('asum').textContent=ec.length?ec.length+(ec.length>1?' devices have':' device has')+' found the lights since the server started.':'No Echo has asked yet. Say “Alexa, discover devices”.';
+  pairs($('echos'),Object.fromEntries(ec.map(([ip,e])=>[ip,'last asked '+span(e[1])+' ago'])));
+}
+// [value, text] for each choice in a drop-down
+const opts=(el,list)=>el.replaceChildren(...list.map(([v,t])=>new Option(t,v)));
+// --- New versions: only a Raspberry Pi can fetch them
+let uwas='';
+opts($('uhour'),Array.from({length:24},(_,h)=>[h,(''+h).padStart(2,'0')+':00']));
+function drawUpd(u){
+  $('upd').hidden=!u;if(!u)return;
+  // A new version of the page itself comes with the last of it.
+  if(uwas&&uwas!==u.mine&&tab==='status')return location.reload();uwas=u.mine;
+  const n=u.behind.length;
+  $('usay').textContent=u.working||[u.said,u.new?'Version '+u.new+' is available. You have '+u.mine+'.':n?(n>1?n+' boards have':u.behind[0]+' has')+' an older version.':u.said?'':'Version '+u.mine+' is the newest known.'].filter(Boolean).join(' ');
+  $('usay').className=u.bad&&!u.working?'bad':'';
+  $('unotes').textContent=u.new&&!u.working?u.notes:'';$('unotes').hidden=!$('unotes').textContent;
+  $('uall').hidden=!n;$('uall').textContent=u.new?'Update everything':'Update '+(n>1?'them':'it');$('uall').disabled=$('ucheck').disabled=!!u.working;
+  if(document.activeElement!==$('uhour'))$('uhour').value=u.hour;$('uauto').checked=u.auto;
+}
+async function upd(o){try{stat.update=await call('/api/updates',o);drawUpd(stat.update)}catch(e){$('usay').className='bad';$('usay').textContent=e.told?e.message[0].toUpperCase()+e.message.slice(1):'Cannot reach the lights'}}
+$('ucheck').onclick=async()=>{await upd({do:'check'});for(let i=0;i<40&&stat.update.working&&tab==='status';i++){await new Promise(r=>setTimeout(r,1000));await loadStatus()}};
+$('uall').onclick=()=>upd({do:'install'});
+$('uauto').onchange=$('uhour').onchange=()=>upd({do:'auto',on:$('uauto').checked,hour:+$('uhour').value});
+async function restart(b){
+  try{const r=await call('/api/boards/'+b.id+'/restart',{});if(r.missed.length)return note(nameOf(b)+' did not answer');note(nameOf(b)+' is restarting. It takes about 15 seconds.');setTimeout(()=>note(''),15000)}
+  catch(e){if(e.told)note(e.message[0].toUpperCase()+e.message.slice(1))}
+}
+// --- Web server settings
+let conf={};
+const tell=(id,t,bad)=>{$(id).textContent=t;$(id).className=bad?'bad':''};
+async function loadServer(){try{conf=await call('/api/settings');drawServer(true);await loadS();stat=await call('/api/status');drawServer()}catch(e){}}
+function drawServer(fresh){
+  if(fresh){
+    opts($('which'),online().map(b=>[b.id,nameOf(b)]));$('which').value=me;$('wmove').hidden=true;
+    $('host').value=conf.host;$('aon').checked=conf.alexa;$('aname').value=conf.alexa_name;$('apat').checked=conf.alexa_patterns;$('abox').hidden=!conf.alexa;
+    pform('');for(const i of ['hmsg','amsg','wmsg'])tell(i,'');
+  }
+  $('hostat').textContent='This page is at http://'+conf.host+'.local';
+  $('asay').textContent='“Alexa, turn on '+conf.alexa_name+'.” Groups get this name too, as in “bedroom '+conf.alexa_name.toLowerCase()+'”.';
+  $('ajoin').hidden=!(conf.alexa&&conf.password);
+  if(stat.alexa.join)tell('amsg','An Echo can join for the next '+span(stat.alexa.join)+'. Say “Alexa, discover devices”.');
+  $('pon').checked=conf.password;
+  $('pinfo').textContent=conf.password?'Each phone or computer is asked once, then remembered for 90 days.':'Anybody on your network can use this page.';
+  $('pbtns').hidden=!conf.password||!$('pwf').hidden;
+  const b=boards.find(b=>b.id===me)||{info:{}};
+  pairs($('sinfo'),{Address:b.info.ip||'–',Version:b.info.version||'–',...(sch.utc?{'Time on the lights':clock(sch.utc)+(stat.time_from?', from '+{internet:'the internet',server:'the server',phone:'a phone'}[stat.time_from]:'')}:{})});
+}
+async function keep(change,msg,done){
+  tell(msg,'Saving…');
+  try{conf=await call('/api/settings',change);drawServer(true);tell(msg,done);return true}catch(e){tell(msg,e.told?e.message[0].toUpperCase()+e.message.slice(1):'Not saved: cannot reach the lights',true)}
+}
+$('which').onchange=()=>$('wmove').hidden=$('which').value===me;
+$('wmove').onclick=()=>promote($('which').value);
+$('hsave').onclick=()=>keep({host:$('host').value},'hmsg','Saved. Your phone may need a minute to find the new name.');
+$('aon').onchange=()=>$('abox').hidden=!$('aon').checked;
+$('asave').onclick=()=>keep({alexa:$('aon').checked,alexa_name:$('aname').value,alexa_patterns:$('apat').checked},'amsg','Saved. If you changed a name or the patterns, say “Alexa, discover devices”, and delete the old ones in the Alexa app.');
+$('ajoin').onclick=async()=>{try{stat.alexa=await call('/api/echo',{});drawServer()}catch(e){}};
+// The password form: 'set' the first one, 'change' it, or turn it 'off'
+let doing='';
+function pform(what){doing=what;$('pwf').hidden=!what;$('oldbox').hidden=what==='set';$('newbox').hidden=what==='off';$('pgo').textContent={set:'Turn the password on',change:'Change password',off:'Turn the password off'}[what]||'';for(const i of ['oldp','newp','newp2'])$(i).value='';$('pbtns').hidden=!conf.password||!!what;if(what)$(what==='set'?'newp':'oldp').focus()}
+$('pon').onchange=()=>{tell('wmsg','');if(!$('pon').checked)return conf.password?pform('off'):pform('');if(conf.password)return pform('');if(conf.has_password)keep({password:true},'wmsg','The password is on, the same as before.'+later());else pform('set')};
+const later=()=>conf.alexa?' Echos must be found again: say “Alexa, discover devices” within 5 minutes.':'';
+$('pchange').onclick=()=>pform('change');$('pno').onclick=()=>{pform('');drawServer()};
+$('pout').onclick=()=>keep({logout:true},'wmsg','Done. Every other phone and computer has to log in again.');
+$('pwf').onsubmit=e=>{
+  e.preventDefault();const n=$('newp').value;
+  if(doing!=='off'&&n!==$('newp2').value)return tell('wmsg','The two new passwords are different',true);
+  if(doing!=='off'&&n.length<6)return tell('wmsg','Use 6 letters or more',true);
+  keep({...(doing==='set'?{password:true}:{old:$('oldp').value}),...(doing==='off'?{password:false}:{new:n})},'wmsg',doing==='off'?'The password is off.':doing==='set'?'The password is on.'+later():'Password changed. Other phones and computers have to log in again.');
+};
+let edit=[],asSaved='[]';
+// A delete button: the first press asks, the second does it.
+function twice(b,text,job,sure='Press again to delete'){
+  let t=0;const calm=()=>{clearTimeout(t);t=0;b.textContent=text;b.classList.remove('sure')};
+  b.classList.add('del');calm();
+  b.onclick=()=>{if(t){calm();return job()}b.textContent=sure;b.classList.add('sure');t=setTimeout(calm,5000)};
+}
+async function dropGroup(k){
+  const g=edit[k];
+  if(!g.id){edit.splice(k,1);paintGroups();return gsay('')}
+  try{
+    // Only this one goes: other changes not saved yet stay as they are.
+    groups=await call('/api/groups',groups.filter(x=>x.id!==g.id));
+    edit.splice(k,1);asSaved=JSON.stringify(groups.map(g=>({id:g.id,name:g.name,boards:[...g.boards]})));paintGroups();
+    let n=0;try{sch=await call('/api/schedules');n=sch.list.filter(s=>s.who.includes('group:'+g.id)).length;}catch(e){}
+    gsay('Deleted '+g.name+'.'+(n?' '+(n===1?'A schedule used':n+' schedules used')+' it: look under Schedules.':''));
+    refresh().catch(()=>{});
+  }catch(e){gsay(e.told?e.message:'Not deleted: cannot reach the lights',true)}
+}
+function drawGroups(){
+  edit=groups.map(g=>({id:g.id,name:g.name,boards:[...g.boards]}));asSaved=JSON.stringify(edit);paintGroups();
+}
+function paintGroups(){
+  $('glist').replaceChildren(...edit.map((g,k)=>{
+    const d=document.createElement('div');d.className='g';
+    const n=document.createElement('input');n.type='text';n.maxLength=24;n.value=g.name;n.placeholder='Group name';n.setAttribute('aria-label','Group name');n.oninput=()=>g.name=n.value;
+    d.append(n);
+    for(const b of boards){
+      const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=g.boards.includes(b.id);
+      c.onchange=()=>{g.boards=g.boards.filter(i=>i!==b.id);if(c.checked)g.boards.push(b.id)};
+      l.append(c,nameOf(b));d.append(l);
+    }
+    const x=document.createElement('button');twice(x,'Delete group',()=>dropGroup(k));
+    d.append(x);return d;
+  }));
+  $('gsave').hidden=!edit.length&&!groups.length;
+}
+const gsay=(t,bad)=>{$('gmsg').textContent=t;$('gmsg').className=bad?'bad':''};
+$('gadd').onclick=()=>{edit.push({name:'',boards:[]});paintGroups();gsay('');$('glist').lastChild.querySelector('input').focus()};
+$('gsave').onclick=async()=>{try{groups=await call('/api/groups',edit);drawGroups();gsay('Saved');refresh().catch(()=>{})}catch(e){gsay(e.told?e.message:'Not saved: cannot reach the lights',true)}};
+async function promote(id){
+  const b=boards.find(b=>b.id===id);
+  note('Moving the server to '+nameOf(b)+'. This takes about 15 seconds…');
+  try{await call('/api/boards/'+id+'/promote',{})}catch(e){if(e.told)return note(e.message)}
+  const ip=b.info.ip,stay=sel;
+  if(!ip||ip===location.host){setTimeout(()=>{note('');refresh().catch(()=>{})},1500);return}
+  moving=true;
+  setTimeout(()=>location.href='http://'+ip+'/#lights/'+encodeURIComponent(stay),15000);
+}
+$('promote').onclick=()=>promote(sel);twice($('restart'),'Restart',()=>restart(chosen()[0]),'Press again to restart');$('takeover').onclick=()=>promote(me);
+$('forget').onclick=async()=>{try{await call(url('forget'),{});await refresh()}catch(e){if(e.told)note(e.message)}};
+for(const k of ['brightness','speed','size']){
+  $(k).oninput=()=>send({[k]:+$(k).value});
+  $(k).onpointerdown=()=>dragging=true;$(k).onpointerup=$(k).onpointercancel=()=>dragging=false;
+}
+$('fit').onclick=()=>{const p=pat();send({size:Math.max(p.size[1],Math.min(p.size[2],Math.round(length())))})};
+for(const b of $('levels').children)b.onclick=()=>send({brightness:+b.dataset.v});
+$('defaults').onclick=()=>send({colours:null,...(pat().pick?{pick:0}:{}),...(pat().flash?{second:null}:{})});
+$('next').onclick=nextColour;
+$('flash').onchange=()=>send({flash:$('flash').checked});
+$('second').oninput=()=>send({second:$('second').value});
+$('black').onclick=()=>{$('second').value='#000000';send({second:'#000000'})};
+$('power').onclick=()=>send({on:!st.on});
+$('identify').onclick=()=>call(url('identify'),{}).then(r=>missed(r.missed)).catch(()=>{});
+async function save(c,done){try{const r=await call(url('config'),c);if(r.missed.length)return say('Not saved: the board did not answer',true);await refresh();drawCfg();say(done)}catch(e){say(e.told?e.message:'Not saved: cannot reach the lights',true)}}
+$('save').onclick=()=>save({name:$('name').value,leds:+$('leds').value,string:$('string').value,spacing_mm:+$('spacing_mm').value,order:$('order').value,limit_ma:Math.round($('amps').value*1000),status_light:+$('status_light').value,status_sleep:$('status_sleep').checked},'Saved');
+let fq=null,fs=false;
+async function find(n){
+  n=Math.max(1,Math.min(+$('findr').max,n));$('findr').value=n;$('find_o').textContent=n;fq=n;
+  if(fs)return;fs=true;
+  while(fq!==null){const q=fq;fq=null;try{await call(url('find'),{led:q})}catch(e){break}}
+  fs=false;
+}
+const stop=()=>{$('fbox').hidden=true;$('fstart').hidden=false;fq=null;return call(url('find'),{led:null}).catch(()=>{})};
+// Colour test. Set colours lights each wire channel in turn and asks what is seen.
+let testing=null,seen='';
+function test(c){
+  testing=c;if(c===null){$('tbox').hidden=true;$('trow').hidden=false}
+  for(const b of $('trow').querySelectorAll('[data-c]'))b.setAttribute('aria-pressed',$('tbox').hidden&&+b.dataset.c===c);
+  return call(url('test'),{colour:c}).then(r=>{if(r.missed.length)say('The board did not answer',true)}).catch(e=>{if(e.told)say(e.message,true)});
+}
+function ask(){
+  $('tq').textContent='Question '+(seen.length+1)+' of 2: what colour are the lights now?';
+  for(const b of $('tbox').querySelectorAll('[data-s]'))b.hidden=seen.includes(b.dataset.s);
+  test('RGB'.indexOf(cfg.order[seen.length]));
+}
+for(const b of $('trow').querySelectorAll('[data-c]'))b.onclick=()=>{say('');test(+b.dataset.c)};
+$('tstop').onclick=$('tcancel').onclick=()=>test(null);
+$('tset').onclick=()=>{say('');seen='';$('trow').hidden=true;$('tbox').hidden=false;ask()};
+for(const b of $('tbox').querySelectorAll('[data-s]'))b.onclick=async()=>{
+  seen+=b.dataset.s;
+  if(seen.length<2)return ask();
+  const order=seen+[...'RGB'].find(c=>!seen.includes(c));
+  $('tbox').hidden=true;$('trow').hidden=false;
+  await save({order},'Colour order set to '+order+'. The lights should now be red.');test(0);
+};
+$('fstart').onclick=()=>{if(testing!==null)test(null);$('fbox').hidden=false;$('fstart').hidden=true;find(cfg.leds)};
+$('findr').oninput=()=>find(+$('findr').value);
+for(const b of document.querySelectorAll('[data-step]'))b.onclick=()=>find(+$('findr').value+ +b.dataset.step);
+$('fuse').onclick=async()=>{const n=+$('findr').value;await stop();save({leds:n},'Saved: '+n+' LEDs')};
+$('fstop').onclick=stop;
+// --- Schedules
+const HELPER='https://corteil.github.io/lights-location/';     // an https page that reads the phone's GPS (helper/index.html)
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const WHEN=[['time',0,'At a time'],['sunset',-1,'Before sunset'],['sunset',0,'At sunset'],['sunset',1,'After sunset'],['sunrise',-1,'Before sunrise'],['sunrise',0,'At sunrise'],['sunrise',1,'After sunrise']];
+let sch={list:[],place:{}},sedit=null,slook=null,found=null;
+const two=n=>String(n).padStart(2,'0'),ssay=(t,bad)=>{$('smsg').textContent=t;$('smsg').className=bad?'bad':''},psay=(t,bad)=>{$('pmsg').textContent=t;$('pmsg').className=bad?'bad':''};
+const zone=()=>sch.place.tz||'Europe/London';
+const clock=u=>new Date(u*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:zone()});
+const dayText=u=>{const f=x=>new Date(x*1000).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:zone()});const d=f(u);return d===f(sch.utc)?'today':d===f(sch.utc+86400)?'tomorrow':d};
+function moment(t){if(t.at==='time')return two(Math.floor(t.min/60))+':'+two(t.min%60);const m=Math.abs(t.min);return m?m+' min '+(t.min<0?'before ':'after ')+t.at:t.at}
+function days(d){return d.length===7?'every day':d.join()==='0,1,2,3,4'?'weekdays':d.join()==='5,6'?'weekends':d.map(i=>DAYS[i]).join(', ')}
+const whoName=w=>w==='all'?'All lights':w.startsWith('group:')?(groups.find(g=>'group:'+g.id===w)||{name:'(deleted group)'}).name:nameOf(boards.find(b=>b.id===w)||{id:w});
+const covers=s=>boards.filter(b=>s.who.some(w=>w==='all'||w===b.id||groups.some(g=>'group:'+g.id===w&&g.boards.includes(b.id))));
+async function loadS(){
+  sch=await call('/api/schedules');
+  // a board with no internet can take the time from this phone
+  if(!sch.utc)sch=await call('/api/time',{utc:Math.floor(Date.now()/1000)});
+  paintS();
+}
+function paintS(){
+  const p=sch.place,set=p.lat!==undefined;
+  $('snow').textContent='It is '+clock(sch.utc)+' on the lights.'+(sch.sunset?' Sunset today is at '+clock(sch.sunset)+'.':'');
+  $('noplace').hidden=set;$('pnow').textContent=set?(p.name||'Set')+' ('+p.lat+', '+p.lon+')':'Not set. Needed for sunset and sunrise.';
+  $('gps').hidden=!(window.isSecureContext&&navigator.geolocation)&&!HELPER;
+  $('slist').replaceChildren(...sch.list.map((s,k)=>{
+    const d=document.createElement('div'),h=document.createElement('b'),t=document.createElement('p'),r=document.createElement('div');
+    d.className='one'+(s.use?'':' no');h.textContent=s.who.map(whoName).join(', ')+': '+(pats.find(p=>p.key===s.look.pattern)||{}).name;
+    let x=moment(s.start)+' to '+moment(s.end)+', '+days(s.days);
+    if(s.dates)x+=', '+s.dates.map(d=>+d.slice(3)+' '+MONTHS[+d.slice(0,2)-1].slice(0,3)).join(' to ');
+    const n=s.next;
+    x+='. '+(!s.use?'Switched off.':!covers(s).length?'Does nothing: there are no lights in it.':!n?'Never runs.':n[0]<=sch.utc?'On now, until '+clock(n[1])+'.':'Next on '+dayText(n[0])+' at '+clock(n[0])+', off at '+clock(n[1])+'.');
+    t.textContent=x;r.className='row';
+    const e=document.createElement('button'),u=document.createElement('button');e.textContent='Edit';e.onclick=()=>openS(k);
+    u.textContent=s.use?'Switch off':'Switch on';u.onclick=()=>saveS(sch.list.map((q,i)=>i===k?{...q,use:!q.use}:q),s.use?'Switched off':'Switched on');
+    const z=document.createElement('button');twice(z,'Delete',()=>saveS(sch.list.filter((_,i)=>i!==k),'Deleted'));
+    r.append(e,u,z);d.append(h,t,r);return d;
+  }));
+}
+function clash(){
+  const on=sch.list.filter(s=>s.use&&s.next);
+  for(let i=0;i<on.length;i++)for(let j=0;j<i;j++){
+    const a=on[i],b=on[j],both=covers(a).filter(x=>covers(b).includes(x));
+    if(both.length&&a.next[0]<b.next[1]&&b.next[0]<a.next[1])return ' Two schedules overlap on '+both.map(nameOf).join(', ')+': the one that starts later wins.';
+  }
+  return '';
+}
+async function saveS(list,done){
+  try{sch=await call('/api/schedules',list.map(({next,...s})=>s));closeS();paintS();ssay(done+'.'+clash());setTimeout(()=>refresh().catch(()=>{}),1500)}
+  catch(e){ssay(e.told?e.message:'Not saved: cannot reach the lights',true)}
+}
+function setWhen(id,t){const k=WHEN.findIndex(w=>w[0]===t.at&&(t.at==='time'||w[1]===Math.sign(t.min)));$(id).value=k;$(id+'_t').value=t.at==='time'?two(Math.floor(t.min/60))+':'+two(t.min%60):'18:00';$(id+'_m').value=t.at!=='time'&&t.min?Math.abs(t.min):30;showWhen(id)}
+function showWhen(id){const w=WHEN[$(id).value];$(id+'_t').hidden=w[0]!=='time';$(id+'_l').hidden=w[0]==='time'||!w[1]}
+function getWhen(id){const w=WHEN[$(id).value];if(w[0]==='time'){const[h,m]=$(id+'_t').value.split(':');return{at:'time',min:h*60+ +m}}return{at:w[0],min:w[1]*$(id+'_m').value}}
+// The lights a schedule is for: all, groups, then boards.
+const ticked=()=>[...$('swho').querySelectorAll('input:checked')].map(c=>c.value);
+function paintWho(who){
+  const row=w=>{const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=w;c.checked=who.includes(w);
+    c.onchange=()=>{if(c.checked)for(const o of $('swho').querySelectorAll('input'))if((w==='all')!==(o.value==='all'))o.checked=false;canGroup()};
+    l.append(c,whoName(w));
+    if(w.startsWith('group:')){const g=groups.find(g=>'group:'+g.id===w),t=document.createElement('small');t.textContent=g?g.boards.map(b=>whoName(b)).join(', ')||'empty':'';l.append(t)}
+    return l};
+  const head=t=>{const h=document.createElement('h3');h.textContent=t;return h};
+  const ids=groups.map(g=>'group:'+g.id);for(const w of who)if(w.startsWith('group:')&&!ids.includes(w))ids.push(w);
+  const none=document.createElement('p');none.textContent='None yet. Tick some boards below to make one.';
+  const bs=boards.map(b=>b.id);for(const w of who)if(w!=='all'&&!w.startsWith('group:')&&!bs.includes(w))bs.push(w);
+  $('swho').replaceChildren(...(boards.length>1?[row('all'),head('Groups'),...(ids.length?ids.map(row):[none]),head('Boards')]:[]),...bs.map(row));
+  $('sgname').value='';canGroup();
+}
+// Two or more boards ticked can be made into a group on the spot.
+const loose=()=>ticked().filter(w=>w!=='all'&&!w.startsWith('group:'));
+function canGroup(){$('sgroup').hidden=loose().length<2}
+async function makeGroup(){
+  const name=$('sgname').value.trim(),bs=loose();
+  if(!name)return ssay('Give the group a name',true);
+  try{
+    const had=groups.map(g=>g.id);
+    groups=await call('/api/groups',[...groups,{name,boards:bs}]);
+    const made=groups.find(g=>!had.includes(g.id));
+    paintWho([...ticked().filter(w=>w.startsWith('group:')),'group:'+made.id]);
+    ssay('Made the group '+made.name+'. Now save the schedule.');refresh().catch(()=>{});
+  }catch(e){ssay(e.told?e.message:'Not made: cannot reach the lights',true)}
+}
+function openS(k){
+  const now=sch.list[k],haveSun=sch.place.lat!==undefined;
+  sedit=k;const s=now||{who:[sel||me],days:[0,1,2,3,4,5,6],dates:null,start:haveSun?{at:'sunset',min:-30}:{at:'time',min:960},end:{at:'time',min:1380},look:{pattern:st.pattern||'warm_white',brightness:st.brightness||60,speed:st.speed??50}};
+  slook={...s.look};ssay('');
+  $('stitle').textContent=now?'Edit schedule':'New schedule';$('sdel').hidden=!now;twice($('sdel'),'Delete',()=>saveS(sch.list.filter((_,i)=>i!==sedit),'Deleted'));
+  paintWho(s.who);
+  $('sdays').replaceChildren(...DAYS.map((n,i)=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('aria-pressed',s.days.includes(i));b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');return b}));
+  setWhen('son',s.start);setWhen('soff',s.end);
+  const d=s.dates||['12-01','01-06'];$('sdates').checked=!!s.dates;$('sdbox').hidden=!s.dates;
+  $('m1').value=+d[0].slice(0,2);$('d1').value=+d[0].slice(3);$('m2').value=+d[1].slice(0,2);$('d2').value=+d[1].slice(3);
+  $('spat').value=s.look.pattern;$('sbri').value=s.look.brightness||60;$('sspd').value=s.look.speed??50;sspeed();
+  $('scopy').textContent='Copy what '+$('title').textContent+' is showing now';$('scopied').textContent='';
+  $('sform').hidden=false;$('sadd').hidden=true;$('p-schedules').classList.remove('wide');if(innerWidth<900)$('sform').scrollIntoView({block:'start'});else scrollTo(0,0);
+}
+opts($('son'),WHEN.map((w,i)=>[i,w[2]]));opts($('soff'),WHEN.map((w,i)=>[i,w[2]]));
+for(const m of ['m1','m2'])opts($(m),MONTHS.map((n,i)=>[i+1,n]));
+for(const w of ['son','soff'])$(w).onchange=()=>{showWhen(w);if($(w).value>0&&sch.place.lat===undefined)ssay('Set your location first, to use sunset or sunrise: it is under Settings, Web server settings',true)};
+$('sdates').onchange=()=>$('sdbox').hidden=!$('sdates').checked;
+const sspeed=()=>{const p=pats.find(p=>p.key===$('spat').value),on=p.speed&&(!p.flash||slook.flash);$('sspd').hidden=$('sspd_n').hidden=!on;if(on)$('sspd_n').textContent=p.speed[0]+' (0 to 100)'};
+$('spat').onchange=()=>{slook={};$('scopied').textContent='';sspeed()};
+$('scopy').onclick=()=>{slook=JSON.parse(JSON.stringify(st));delete slook.on;if(!(slook.colours||[]).length)delete slook.colours;$('spat').value=st.pattern;$('sbri').value=st.brightness;$('sspd').value=st.speed;sspeed();$('scopied').textContent='Copied, with its colours.'};
+$('sgmake').onclick=makeGroup;$('sgname').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();makeGroup()}};
+$('sadd').onclick=()=>openS(-1);$('scancel').onclick=()=>{closeS();ssay('')};
+function closeS(){$('sform').hidden=true;$('sadd').hidden=false;$('p-schedules').classList.add('wide')}closeS();
+$('toplace').onclick=()=>{go('settings','server');$('place').scrollIntoView({block:'center'})};
+
+$('sform').onsubmit=e=>{
+  e.preventDefault();
+  const p=pats.find(p=>p.key===$('spat').value),now=sch.list[sedit]||{use:true};
+  const s={...now,who:ticked(),days:[...$('sdays').children].flatMap((b,i)=>b.getAttribute('aria-pressed')==='true'?[i]:[]),
+    dates:$('sdates').checked?[two($('m1').value)+'-'+two($('d1').value),two($('m2').value)+'-'+two($('d2').value)]:null,start:getWhen('son'),end:getWhen('soff'),
+    look:{...(p.colours.length?{colours:p.colours}:{}),...(p.size?{size:p.size[0]}:{}),...(p.choices?{choice:p.choices[0][0]}:{}),...(p.pick?{pick:0}:{}),...(p.flash?{flash:false,second:'#000000'}:{}),...slook,pattern:p.key,brightness:+$('sbri').value,speed:+$('sspd').value}};
+  saveS(sch.list[sedit]?sch.list.map((q,i)=>i===sedit?s:q):[...sch.list,s],'Saved');
+};
+setInterval(()=>{if(tab==='schedules'&&!locked&&!document.hidden&&$('sform').hidden)loadS().catch(()=>{})},30000);
+setInterval(()=>{if(tab==='status'&&!locked&&!document.hidden&&!moving)loadStatus()},5000);
+// --- Location. The phone looks it up; only the rough position goes to the lights.
+const LANDS='GB IE US CA AU NZ AT BE BG BR CH CZ DE DK ES FI FR GR HR HU IN IS IT JP LT LU LV MT MX NL NO PL PT RO SE SI SK TR ZA'.split(' ');
+(()=>{const n=new Intl.DisplayNames(['en-GB'],{type:'region'}),mine=(navigator.language.split('-')[1]||'GB').toUpperCase();opts($('pland'),LANDS.map(c=>[c,n.of(c)]));$('pland').value=LANDS.includes(mine)?mine:'GB'})();
+// When the clocks change over the next 20 years, so the board needs no time zone list.
+function shifts(tz){
+  const f=new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'});
+  const off=t=>{const p={};for(const x of f.formatToParts(t*1000))p[x.type]=+x.value;return Math.round((Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)/1000-Math.floor(t/60)*60)/60)};
+  const a=Math.floor(Date.now()/3600000)*3600-30*86400,out=[[0,off(a)]];
+  for(let t=a;t<a+20*366*86400&&out.length<60;t+=20*86400){
+    let lo=t,hi=t+20*86400;const o=off(lo);if(off(hi)===o)continue;
+    while(hi-lo>900){const m=lo+Math.floor((hi-lo)/1800)*900;if(off(m)===o)lo=m;else hi=m}
+    out.push([hi,off(hi)]);
+  }
+  return out;
+}
+function offer(p){found=p;psay(p.name+' ('+(+p.lat).toFixed(2)+', '+(+p.lon).toFixed(2)+')');$('psave').hidden=false}
+const here=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/London';
+const get=async u=>{const r=await fetch(u,{referrerPolicy:'no-referrer'});return r.ok?r.json():{}};
+async function lookup(text,land){
+  const at=text.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if(at)return{lat:+at[1],lon:+at[2],name:'Map position',tz:here()};
+  // Only the first half of a UK postcode is sent out: near enough for sunset.
+  const uk=text.toUpperCase().replace(/\s+/g,'').match(/^([A-Z]{1,2}\d[A-Z\d]?)(\d[A-Z]{2})?$/);
+  const q=land==='GB'&&uk?uk[1]:text,code=/\d/.test(q);
+  let dead=0;
+  try{const r=(await get('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(q)+'&countryCode='+land)).results;
+    if(r&&r[0])return{lat:r[0].latitude,lon:r[0].longitude,name:r[0].name.slice(0,40),tz:r[0].timezone}}catch(e){dead++}
+  if(code)try{const r=(await get('https://api.zippopotam.us/'+land.toLowerCase()+'/'+encodeURIComponent(q))).places;
+    if(r&&r[0])return{lat:+r[0].latitude,lon:+r[0].longitude,name:r[0]['place name'].slice(0,40),tz:here()}}catch(e){dead++}
+  throw new Error(dead?'The look-up needs the internet. Try again, or type a position such as 51.50, -0.13':'Not found. Try the nearest town, or a position such as 51.50, -0.13');
+}
+$('pform').onsubmit=async e=>{e.preventDefault();const t=$('pcode').value.trim();$('psave').hidden=true;if(!t)return psay('Type a postcode or town',true);psay('Looking…');try{offer(await lookup(t,$('pland').value))}catch(x){psay(x.message,true)}};
+$('gps').onclick=()=>{
+  if(!(window.isSecureContext&&navigator.geolocation)){location.href=HELPER+'#back='+encodeURIComponent(location.origin+'/');return}
+  psay('Finding your position…');$('psave').hidden=true;
+  navigator.geolocation.getCurrentPosition(p=>offer({lat:p.coords.latitude,lon:p.coords.longitude,name:'GPS position',tz:here()}),()=>psay('No position. Use your postcode instead.',true),{timeout:20000,maximumAge:600000});
+};
+$('psave').onclick=async()=>{
+  try{sch=await call('/api/place',{lat:+(+found.lat).toFixed(2),lon:+(+found.lon).toFixed(2),name:found.name,tz:found.tz,shifts:shifts(found.tz)});$('psave').hidden=true;psay('Saved');ssay('');paintS()}
+  catch(e){psay(e.told?e.message:'Not saved: cannot reach the lights',true)}
+};
+// Back from the GPS helper page
+const came=location.hash.match(/^#place=(-?[\d.]+),(-?[\d.]+)$/);
+if(came)history.replaceState(null,'','#settings/server');
+// The board handles a few requests at a time, so start up one by one.
+async function start(){
+  try{pats=await call('/api/patterns');build();opts($('spat'),pats.map(p=>[p.key,p.name]));await refresh();$('app').hidden=$('tabs').hidden=false;route();await loadS().catch(()=>{});if(came){offer({lat:+came[1],lon:+came[2],name:'GPS position',tz:here()});$('place').scrollIntoView({block:'center'})}}
+  catch(e){if(!locked)setTimeout(start,3000)}
+}
+setInterval(async()=>{
+  if(document.hidden||locked||!pats.length||sending||dragging||moving)return;
+  if(!$('fbox').hidden){find(+$('findr').value);return}
+  if(testing!==null)test(testing);      // or it stops by itself after a minute
+  refresh().catch(()=>{});
+},3000);
+start();
+</script>
+</body>
+</html>

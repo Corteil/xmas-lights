@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Find my lights' location</title>
+<style>
+html{color-scheme:dark}body{margin:0;background:#0e1512;color:#eef3ee;font:17px/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:32px 20px}
+button{font:inherit;font-weight:600;background:#ffbe6e;color:#2a1a00;border:0;border-radius:10px;padding:12px 18px;min-height:48px;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+p{color:#b9c8bf}a{color:#ffbe6e}
+</style>
+</head>
+<body><main>
+<h1>Where are your lights?</h1>
+<p>Your lights use this to work out sunset. This page reads your phone's position, rounds it to about 1 km, and hands it straight back to your lights. It is not sent to or stored on any other computer.</p>
+<button id="go">Use my position</button>
+<p id="msg" role="status"></p>
+<script>
+const msg=document.getElementById('msg'),go=document.getElementById('go');
+// Only ever hand the position to something on the home network.
+let back=null;
+try{
+  const u=new URL(decodeURIComponent((location.hash.match(/back=([^&]+)/)||[])[1]||''));
+  const h=u.hostname;
+  if(u.protocol==='http:'&&(h==='localhost'||h.endsWith('.local')||/^(10|127|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}$/.test(h)&&h.split('.').length===4))back=u.origin+'/';
+}catch(e){}
+if(!back){go.hidden=true;msg.textContent='Open this from the Location section of your lights page.'}
+go.onclick=()=>{
+  if(!navigator.geolocation){msg.textContent='This browser cannot give a position. Go back and use your postcode.';return}
+  msg.textContent='Finding your position…';
+  navigator.geolocation.getCurrentPosition(
+    p=>{location.replace(back+'#place='+p.coords.latitude.toFixed(2)+','+p.coords.longitude.toFixed(2))},
+    e=>{msg.textContent=e.code===1?'The position was not allowed. Allow it for this page, or go back and use your postcode.':'No position found. Try again, or go back and use your postcode.'},
+    {timeout:20000,maximumAge:600000});
+};
+</script>
+</main></body></html>
