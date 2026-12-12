@@ -134,6 +134,9 @@ class Light(unittest.TestCase):
             self.assertTrue(any(any(c) for c, _ in seen), fault)
             self.assertTrue(any(on for _, on in seen), fault)
         self.assertEqual(status.light("server", 500, 0, cfg), ((0, 0, 0), False))
+        seen = [status.light("identify", ms, 0, cfg) for ms in range(0, 1000, 20)]     # this shows all the same
+        self.assertEqual({c for c, _ in seen}, {(255, 255, 255), (0, 0, 0)})
+        self.assertEqual({on for _, on in seen}, {True, False})
 
     def test_sleep_and_blink_counts(self):
         cfg = {"status_light": 100, "status_sleep": True}

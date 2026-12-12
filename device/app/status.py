@@ -13,6 +13,7 @@ LOOKS = {
     "client": ((0, 255, 0), "on", "on"),
     "server": ((0, 160, 160), "on", "wink"),
     "update": ((150, 0, 255), "pulse", "faster"),
+    "identify": ((255, 255, 255), "flash", "faster"),       # in step with the string
 }
 GOOD = ("client", "server")
 SLEEP_AFTER = 60000
@@ -23,6 +24,8 @@ def level(style, ms):
     if style == "pulse":
         p = ms % 1000
         return 40 + (p if p < 500 else 1000 - p) * 215 // 500
+    if style == "flash":
+        return 255 if ms % 500 < 250 else 0
     if style == "blink":
         return 255 if ms % 1600 < 500 else 0
     return 255
@@ -45,6 +48,8 @@ def stick(code, ms):
 def light(status, ms, steady_ms, cfg):
     """(colour after dimming, Stick on or off)"""
     colour, style, code = LOOKS[status]
+    if status == "identify":            # bright, even if the light is turned down or off
+        return tuple(c * level(style, ms) // 255 for c in colour), stick(code, ms)
     if status in GOOD and cfg["status_sleep"] and steady_ms > SLEEP_AFTER:
         return (0, 0, 0), False
     dim = level(style, ms) * cfg["status_light"]

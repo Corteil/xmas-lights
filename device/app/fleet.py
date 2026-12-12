@@ -7,6 +7,7 @@ until answered. Every change of server raises `term`; the highest wins.
 import asyncio
 
 import schedule
+import wifi
 import when
 from link import EVERYONE, Link
 from shared import SECRET, SETTINGS, Shared, check_groups, check_place, check_settings
@@ -128,6 +129,8 @@ class Fleet:
             say(name + " is answering again")
         if new["version"] != old["version"]:
             say("%s now has version %s" % (name, new["version"]))
+        if old.get("ssid") and new.get("ssid") not in (None, old["ssid"]):
+            say("%s is now on the Wi-Fi %s" % (name, new["ssid"]))
         if new.get("failed") and not old.get("failed"):
             say(name + " went back to its old version: the update did not work")
 
@@ -189,6 +192,10 @@ class Fleet:
                 self.promote(data)
             elif what == "restart":
                 app.restart_soon()
+            elif what == "wifi":
+                if not hasattr(app.net, "take"):
+                    raise ValueError("this board cannot change its Wi-Fi")
+                return {"wifi": app.net.take(data)}
             elif what == "write":
                 self.shared.take(data)
                 return {"ok": True}
@@ -288,6 +295,38 @@ class Fleet:
             elif what == "config" and self.is_server():
                 self.remember(b, r["report"]["name"])
         return missed
+
+    async def wifi(self, target, body):
+        """Look, scan or join for one board, or save a network on them all."""
+        body = body if isinstance(body, dict) else {}
+        do = body.get("do")
+        if do in ("join", "save"):
+            ssid, password = wifi.check(body)
+            if not self.app.updater.key:
+                raise ValueError("the boards have no update key to keep the password safe with")
+            if do == "save" and password is None:
+                raise ValueError("type the password")
+            plain = {"ssid": ssid, "password": password}
+        data = {"do": do}
+        who = self.members(target)
+        if do != "save" and len(who) != 1:
+            raise ValueError("only one board at a time")
+        missed, out = [], None
+        for b in who:
+            if do in ("join", "save"):
+                data = {"do": do, "sealed": wifi.seal(self.app.updater.key, plain)}
+            r = await self._ask(b, "wifi", data) if self.online(b) else None
+            if r and "error" in r and do == "save" and len(who) > 1:
+                r = {"wifi": None} if "use Join" in r["error"] else None
+            if not r:
+                missed.append(b)
+            elif "error" in r:
+                raise ValueError("update that board first" if r["error"].startswith("cannot do") else r["error"])
+            else:
+                out = r["wifi"]
+        if do != "save" and missed:
+            raise ValueError("that board did not answer")
+        return {"missed": missed, "wifi": out}
 
     def check_name(self, who, name):
         if not isinstance(name, str) or not name.strip():

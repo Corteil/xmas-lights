@@ -60,6 +60,10 @@ async def handle(app, method, path, body):
             if what == "forget" and f.is_server():
                 f.forget(target)
                 return 200, {"missed": []}
+            if what == "wifi":
+                if not f.is_server() and target != app.id:
+                    raise ValueError("this board is not the server")
+                return 200, await f.wifi(target, body)
             if what not in ("state", "config", "identify", "find", "test", "promote", "restart"):
                 return 404, {"error": "not found"}
             if not f.is_server() and target != app.id:

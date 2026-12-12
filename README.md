@@ -51,6 +51,19 @@ within 5 minutes ("Alexa, discover devices"); later, press "Let an Echo join"
 first. The page is not encrypted, so do not reuse a password that matters. If it
 is forgotten: `python3 tools/forget_password.py --server 192.168.1.50`.
 
+## Changing the Wi-Fi
+
+Status, a board's name, "Change Wi-Fi" (or Settings): scan, choose a network,
+type the password and press Join. If the board cannot join, or does not find the
+other lights there within 2 minutes, it goes back by itself. All the boards and
+the server must be able to reach each other.
+
+If your router is going to change, press "Save on every board" first: they move
+to the new network when the present one goes away. A board keeps four networks,
+as well as the one in `device/secrets.py`.
+
+"ID" in Status makes a board's string and its own small light flash.
+
 ## New versions
 
 With a Raspberry Pi as the server, Status has an Updates card. The Pi looks on

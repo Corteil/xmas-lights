@@ -22,7 +22,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "device", "app")
 PI = os.path.join(ROOT, "pi")
-PI_FILES = ("host.py", "debuglog.py", "log.html", "sender.py", "updates.py", "release.pub")
+PI_FILES = ("host.py", "debuglog.py", "log.html", "sender.py", "updates.py", "piwifi.py", "release.pub")
 sys.path[:0] = [APP, PI]
 from sender import Busy, call, prove, send  # noqa: E402
 

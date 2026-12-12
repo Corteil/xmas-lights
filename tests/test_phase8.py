@@ -160,6 +160,17 @@ class Status(Base):
         self.assertFalse(hasattr(self.boards[0], "was_reset"))
 
 
+class Identify(Base):
+    async def test_onboard_light_flashes_too(self):
+        b = self.boards[1].app
+        self.assertNotEqual(b.status(), "identify")
+        await self.ask("/api/boards/%s/identify" % b.id, {})
+        await self.until(lambda: b.status() == "identify")
+        self.assertNotEqual(self.a.status(), "identify")
+        b._identify_until = 0
+        self.assertEqual(b.status(), "client")
+
+
 class FixedSpeed(Base):
     async def test_quake_ignores_the_speed(self):
         me = self.a.id

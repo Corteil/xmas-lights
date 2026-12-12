@@ -17,7 +17,7 @@ import state
 import update
 import web
 
-VERSION = "0.9.3"
+VERSION = "0.9.4"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000
@@ -137,6 +137,7 @@ class App:
             "why": self.why,
             "ip": self.ip(),
             "signal": self.net.rssi() if self.net else None,
+            "ssid": getattr(self.net, "ssid", None),
             "joins": self.net.joins if self.net else 0,
             "alexa": (self.alexa or self.hue).status if self.fleet.is_server() else None,
             "memory": gc.mem_free(), "ma": self.leds.ma, "most_leds": leds.MOST,
@@ -237,6 +238,8 @@ class App:
             await asyncio.sleep_ms(max(1, FRAME_MS - took))
 
     def status(self):
+        if self.up_ms < self._identify_until:
+            return "identify"
         if self.updater.busy:
             return "update"
         if not self.net or self.net.status != "online":
@@ -259,7 +262,7 @@ async def main():
     app.events.add("%s started%s" % (app.cfg["name"] or app.id, fleet.WHY.get(app.why, "")))
     if board.button_held():
         app.fleet.promote()
-    app.net = net.Net(app.hostname())
+    app.net = net.Net(app.hostname(), app)
     print(app.id, app.cfg["name"], "version", VERSION)
     asyncio.create_task(app.lights(wdt.feed))
     asyncio.create_task(status.run(app.status, lambda: app.cfg, board.is_2350()))

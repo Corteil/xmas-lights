@@ -21,8 +21,8 @@ main>*,.pane,.pane>*{min-width:0}
 #brand,#side{display:none}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.two button[aria-pressed=true]{border-color:var(--lamp);box-shadow:inset 0 0 0 1px var(--lamp)}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px 10px 9px 0;border-top:1px solid var(--line);vertical-align:top}
-#toplace{background:none;border:0;padding:0;min-height:0;color:var(--lamp);text-decoration:underline}th{border:0;padding-top:0}th button{background:none;border:0;padding:0;min-height:0;color:var(--dim);font-size:.9rem;white-space:nowrap}
-td .nm{background:none;border:0;padding:0;min-height:0;font-weight:600;text-align:left}
+#toplace{background:none;border:0;padding:0;min-height:0;color:var(--lamp);text-decoration:underline}th{border:0;padding-top:0;color:var(--dim);font-size:.9rem}th button{background:none;border:0;padding:0;min-height:0;color:var(--dim);font-size:.9rem;white-space:nowrap}
+td .idb{min-height:34px;padding:2px 12px}td .nm{background:none;border:0;padding:0;min-height:0;font-weight:600;text-align:left}
 .ill,td.ill{color:var(--bad)}.fine{color:#8fd6a0}
 .more td{border-top:0;padding-top:0}.more dl{margin-bottom:12px}
 #sum ul{margin:8px 0 0;padding-left:20px}#sum b{font-size:1.15rem}
@@ -212,6 +212,14 @@ p.bad{color:var(--bad)!important}
 <div class="row"><button data-step="-10">−10</button><button data-step="-1">−1</button><button data-step="1">+1</button><button data-step="10">+10</button><button id="fuse">Use this number</button><button id="fstop">Cancel</button></div>
 </div></div>
 </div>
+<div class="card" id="wifi"><h2>Wi-Fi</h2><p id="wnow" style="color:inherit"></p>
+<button id="wscan">Scan for networks</button>
+<form id="wform" hidden><div id="wlist" role="radiogroup" aria-label="Networks" style="margin:10px 0"></div>
+<div id="wother" hidden><label for="wname">Network name</label><br><input type="text" id="wname" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" style="margin:4px 0 12px;width:100%"></div>
+<label for="wword">Password</label><br><input type="password" id="wword" maxlength="63" autocomplete="off" style="margin:4px 0 0;width:100%"><label class="ck"><input type="checkbox" id="wshow"> Show the password</label>
+<div class="row"><button class="go">Join</button><button type="button" id="wall">Save on every board</button></div>
+<p style="margin:10px 0 0">Join moves this board now. If it cannot find the other lights there, it goes back by itself in about 2 minutes. Save on every board changes nothing now: they use that network if the present one goes away.</p></form>
+<p id="wsay" role="status" style="margin:10px 0 0"></p></div>
 <div class="card"><h2>About this board</h2><dl id="info"></dl><div class="row" style="margin-top:14px"><button id="promote">Make this board the server</button><button id="restart"></button></div></div>
 </div>
 <div id="server" hidden>
@@ -351,6 +359,8 @@ function drawCfg(){
   $('status_sleep').checked=cfg.status_sleep;
 }
 function drawInfo(b){
+  if(wfor!==b.id){wfor=b.id;net=null;$('wform').hidden=true;$('wword').value='';tell('wsay','')}
+  $('wnow').textContent=b.info.ssid?'On '+b.info.ssid+'. Signal: '+air(b.info.signal):b.info.signal==null?'On a cable.':'Signal: '+air(b.info.signal);
   const i=b.info;pairs($('info'),facts(b));
   $('findr').max=$('leds').max=i.most_leds;
   $('promote').hidden=b.role==='server'&&isServer;
@@ -507,13 +517,15 @@ function wrong(b){
   if(!b.online)return[[9,'is offline'+(ago?', last heard '+span(ago)+' ago':'')]];
   if((i.why==='froze'||i.why==='error')&&i.uptime<86400)out.push([7,(i.why==='froze'?'stopped working and restarted itself ':'restarted after an error ')+span(i.uptime)+' ago']);
   if(i.failed)out.push([6,'went back to its old version: the last update did not work']);
-  if(i.signal!=null&&i.signal<-75)out.push([5,'has a weak Wi-Fi signal ('+i.signal+' dBm)']);
+  if(i.signal!=null&&i.signal<-75)out.push([5,'has a poor Wi-Fi signal ('+i.signal+' dBm)']);
   if(i.version!==mine()&&!i.trial)out.push([3,'has version '+i.version+', not '+mine()]);
   return out;
 }
+// dBm in words. Below -75 messages start to get lost.
+const air=s=>s==null?'Cable':(s>=-60?'Excellent':s>=-75?'Good':'Poor')+' ('+s+' dBm)';
 function drawBadge(){const n=boards.filter(b=>wrong(b).length).length+(stat.update&&stat.update.new?1:0),t=$('tab-status');t.textContent='Status';if(n){const i=document.createElement('i');i.textContent=n;t.append(i)}t.setAttribute('aria-label','Status'+(n?', '+n+(n>1?' boards need':' board needs')+' a look':''))}
 async function loadStatus(){try{stat=await call('/api/status');drawStatus()}catch(e){}}
-const facts=b=>{const i=b.info;return{Job:b.role==='server'?'Server':'Client',Board:i.board,ID:b.id,Address:i.ip||'–',Version:i.version+(i.trial?' (on trial)':i.failed?' (the last update did not work)':''),Signal:i.signal==null?'cable':i.signal+' dBm','Running for':span(i.uptime)+({power:', since the power came on',froze:', since it stopped working',error:', since an error',update:', since an update',asked:', since it was asked to restart'}[i.why]||''),'Wi-Fi joined':i.joins===1?'once':i.joins+' times','Power in use':'about '+(i.ma/1000).toFixed(2)+' A of '+b.limit_ma/1000+' A','Free memory':i.memory>1e8?Math.round(i.memory/1048576)+' MB':Math.round(i.memory/1024)+' KB','Slowest picture':i.slowest_ms+' ms'}};
+const facts=b=>{const i=b.info;return{Role:b.role==='server'?'Server':'Client',Board:i.board,ID:b.id,Address:i.ip||'–',Version:i.version+(i.trial?' (on trial)':i.failed?' (the last update did not work)':''),Signal:air(i.signal),'Wi-Fi':i.ssid||(i.signal==null?'–':'not known'),'Running for':span(i.uptime)+({power:', since the power came on',froze:', since it stopped working',error:', since an error',update:', since an update',asked:', since it was asked to restart'}[i.why]||''),'Wi-Fi joined':i.joins===1?'once':i.joins+' times','Power in use':'about '+(i.ma/1000).toFixed(2)+' A of '+b.limit_ma/1000+' A','Free memory':i.memory>1e8?Math.round(i.memory/1048576)+' MB':Math.round(i.memory/1024)+' KB','Slowest picture':i.slowest_ms+' ms'}};
 const pairs=(el,o)=>el.replaceChildren(...Object.entries(o).flatMap(([k,v])=>{const a=document.createElement('dt'),d=document.createElement('dd');a.textContent=k;d.textContent=v;return[a,d]}));
 const COLS=[['name','Name',b=>nameOf(b).toLowerCase()],['up','Online',b=>b.online?0:1],['shows','Showing',b=>b.state?(b.state.on?b.state.pattern:'~'):'~~'],['signal','Signal',b=>b.info?-(b.info.signal??0):999],['uptime','Running for',b=>b.info?b.info.uptime:0],['ma','Power',b=>b.info?-b.info.ma:0],['version','Version',b=>b.info?b.info.version:''],['ip','Address',b=>b.info&&b.info.ip?+b.info.ip.split('.')[3]:999]];
 function drawStatus(){
@@ -524,7 +536,7 @@ function drawStatus(){
   if($('sum').dataset.t!==text){$('sum').dataset.t=text;$('sum').replaceChildren(h,...(bad.length?[ul]:[]))}
   const focus=document.activeElement,fid=$('p-status').contains(focus)?focus.dataset.f:null;
   const hr=document.createElement('tr');hr.append(...COLS.map(([k,n])=>{const t=document.createElement('th'),b=document.createElement('button');t.scope='col';b.textContent=n+(order[0]===k?(order[1]>0?' ▾':' ▴'):'');b.dataset.f='h'+k;t.setAttribute('aria-sort',order[0]!==k?'none':order[1]>0?'ascending':'descending');b.onclick=()=>{order=[k,order[0]===k?-order[1]:1];drawStatus()};t.append(b);return t}));
-  $('shead').replaceChildren(hr);
+  hr.append(Object.assign(document.createElement('th'),{scope:'col',textContent:'Identify'}));$('shead').replaceChildren(hr);
   const f=COLS.find(c=>c[0]===order[0])[2],rows=[...boards].sort((a,b)=>{const x=f(a),y=f(b);return(x<y?-1:x>y?1:nameOf(a)<nameOf(b)?-1:1)*order[1]});
   const keep=$('srows').querySelector('.sure');if(keep)return;          // a button is waiting for its second press
   $('srows').replaceChildren(...rows.flatMap(b=>{
@@ -533,15 +545,16 @@ function drawStatus(){
     const n=document.createElement('button');n.className='nm';n.textContent=(open[b.id]?'▾ ':'▸ ')+nameOf(b)+(b.role==='server'?' (server)':'');n.setAttribute('aria-expanded',!!open[b.id]);n.dataset.f='b'+b.id;n.onclick=()=>{open[b.id]=!open[b.id];drawStatus()};cell('',n,0,1);
     cell('Online',b.online?'Yes':ago?'No, '+span(ago)+' ago':'No',!b.online);
     cell('Showing',!s||!b.online?'–':s.on?(pats.find(p=>p.key===s.pattern)||{}).name+', '+s.brightness+'%':'Off',0,b.online);
-    cell('Signal',!b.online?'–':i.signal==null?'cable':i.signal+' dBm',b.online&&i.signal<-75);
+    cell('Signal',!b.online?'–':air(i.signal),b.online&&i.signal<-75,b.online);
     cell('Running for',b.online?span(i.uptime):'–',b.online&&wrong(b).some(w=>w[0]===7));
     cell('Power',b.online?(i.ma/1000).toFixed(2)+' of '+b.limit_ma/1000+' A':'–');
     cell('Version',i.version||'–',b.online&&i.version!==mine());cell('Address',i.ip||'–');
+    const id=document.createElement('button');id.textContent='ID';id.dataset.f='i'+b.id;id.className='idb';id.disabled=!b.online;id.setAttribute('aria-label','Identify '+nameOf(b)+': its lights flash');id.onclick=()=>call('/api/boards/'+b.id+'/identify',{}).then(r=>missed(r.missed)).catch(()=>note('Cannot reach the lights'));cell('Identify',id,0,b.online);
     if(!open[b.id])return[tr];
-    const m=document.createElement('tr'),d=document.createElement('td'),dl=document.createElement('dl'),r=document.createElement('div');m.className='more';d.colSpan=8;r.className='row';
+    const m=document.createElement('tr'),d=document.createElement('td'),dl=document.createElement('dl'),r=document.createElement('div');m.className='more';d.colSpan=9;r.className='row';
     if(b.info)pairs(dl,facts(b));
     const a=document.createElement('button');a.textContent='Control';a.onclick=()=>go('lights',b.id);a.dataset.f='c'+b.id;r.append(a);
-    if(b.online){const c=document.createElement('button');c.textContent='Settings';c.dataset.f='s'+b.id;c.onclick=()=>go('settings',b.id);const x=document.createElement('button');x.dataset.f='r'+b.id;twice(x,'Restart',()=>restart(b),'Press again to restart');r.append(c,x)}
+    if(b.online){const c=document.createElement('button');c.textContent='Settings';c.dataset.f='s'+b.id;c.onclick=()=>go('settings',b.id);const w=document.createElement('button');w.textContent='Change Wi-Fi';w.dataset.f='w'+b.id;w.onclick=()=>{go('settings',b.id);$('wifi').scrollIntoView({block:'center'});scan()};const x=document.createElement('button');x.dataset.f='r'+b.id;twice(x,'Restart',()=>restart(b),'Press again to restart');r.append(c,w,x)}
     d.append(dl,r);m.append(d);return[tr,m];
   }));
   if(fid){const e=$('p-status').querySelector('[data-f="'+fid+'"]');if(e)e.focus()}
@@ -578,6 +591,46 @@ async function restart(b){
   try{const r=await call('/api/boards/'+b.id+'/restart',{});if(r.missed.length)return note(nameOf(b)+' did not answer');note(nameOf(b)+' is restarting. It takes about 15 seconds.');setTimeout(()=>note(''),15000)}
   catch(e){if(e.told)note(e.message[0].toUpperCase()+e.message.slice(1))}
 }
+// --- Wi-Fi of one board. net is what the board last said; wfor is the board it was.
+let net=null,wfor='',wbusy=false;
+const wcall=o=>call('/api/boards/'+(o.do==='save'?'all':wfor)+'/wifi',o);
+const picked=()=>{const r=$('wlist').querySelector('input:checked');return r?r.value===''?$('wname').value.trim():r.value:''};
+function drawNet(){
+  const was=$('wlist').querySelector('input:checked'),keep=was&&was.value,seen=net.found.map(f=>f[0]);
+  const row=(value,text,small)=>{const l=document.createElement('label'),i=document.createElement('input'),s=document.createElement('small');l.className='ck';i.type='radio';i.name='wnet';i.value=value;i.checked=was?keep===value:false;s.textContent=small;s.style.cssText='margin-left:auto;color:var(--dim);white-space:nowrap';l.append(i,text,s);return l};
+  $('wlist').replaceChildren(...net.found.map(f=>row(f[0],f[0],[f[0]===net.ssid?'on it now':net.known.includes(f[0])?'saved':f[2]?'':'no password',air(f[1])].filter(Boolean).join(', '))),...net.known.filter(k=>!seen.includes(k)).map(k=>row(k,k,'saved, not heard')),row('','Another network',''));
+  $('wform').hidden=false;$('wother').hidden=!was||keep!=='';
+}
+$('wlist').onchange=()=>{const o=$('wlist').querySelector('input:checked').value==='';$('wother').hidden=!o;if(o)$('wname').focus();$('wword').placeholder=net.known.includes(picked())?'Saved: leave empty to use it':''};
+$('wshow').onchange=()=>$('wword').type=$('wshow').checked?'text':'password';
+const wfail=e=>tell('wsay',e.told?e.message[0].toUpperCase()+e.message.slice(1):'Cannot reach the lights',true);
+// Ask the board until done() is happy. It can be gone for a while.
+async function wait(id,seconds,done){
+  const end=Date.now()+seconds*1000;
+  while(Date.now()<end&&wfor===id){await new Promise(r=>setTimeout(r,1500));try{net=await wcall({do:'look'});net=net.wifi;if(done(net))return true}catch(e){}}
+  return false;
+}
+async function scan(){
+  if(wbusy)return;wbusy=true;const id=wfor;tell('wsay','Scanning. The string may stand still for a few seconds…');$('wscan').disabled=true;
+  try{await wcall({do:'scan'});if(await wait(id,25,n=>!n.scanning)){drawNet();tell('wsay',net.found.length?'':'No networks found. '+net.said)}else if(wfor===id)tell('wsay','No answer from the board. Try again.',true)}catch(e){wfail(e)}
+  wbusy=false;$('wscan').disabled=false;
+}
+$('wscan').onclick=scan;
+$('wform').onsubmit=async e=>{
+  e.preventDefault();if(wbusy)return;const ssid=picked(),p=$('wword').value,open=net.found.some(f=>f[0]===ssid&&!f[2]),id=wfor;
+  if(!ssid)return tell('wsay','Choose a network',true);
+  if(!p&&!open&&!net.known.includes(ssid))return tell('wsay','Type the password for '+ssid,true);
+  wbusy=true;tell('wsay','Joining '+ssid+'. This can take 2 to 3 minutes…'+(id===me?' This board runs the page, so the page may stop for a while. If it does not come back, your phone or computer may need to join '+ssid+' too.':''));
+  try{await wcall({do:'join',ssid,...(p||open?{password:p}:{})});$('wword').value='';
+    if(await wait(id,240,n=>!n.joining)){tell('wsay',net.said,!net.said.startsWith('Joined'));drawNet()}else if(wfor===id)tell('wsay','No answer from the board yet. Look at the Status tab in a few minutes.',true)}catch(e){wfail(e)}
+  wbusy=false;
+};
+$('wall').onclick=async()=>{
+  const ssid=picked(),p=$('wword').value;if(!ssid)return tell('wsay','Choose a network',true);
+  if(!p&&!net.found.some(f=>f[0]===ssid&&!f[2]))return tell('wsay','Type the password for '+ssid,true);
+  tell('wsay','Saving…');
+  try{const r=await wcall({do:'save',ssid,password:p});$('wword').value='';tell('wsay',r.missed.length?'Saved, but not on: '+r.missed.map(i=>nameOf(boards.find(b=>b.id===i)||{id:i})).join(', '):'Saved on every board.',!!r.missed.length)}catch(e){wfail(e)}
+};
 // --- Web server settings
 let conf={};
 const tell=(id,t,bad)=>{$(id).textContent=t;$(id).className=bad?'bad':''};

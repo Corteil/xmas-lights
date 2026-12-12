@@ -230,7 +230,8 @@ async def main(root, slot, key, port=80, ssdp=True):
     listen = debuglog.attach(app, app.log, os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.html"))
     import updates
     releases = updates.attach(app, root, port)
-    app.net = Net(app.hostname())
+    import piwifi
+    app.net = piwifi.Net(app.hostname(), app)
     app.net.look()
     print(app.id, app.cfg["name"], "version", lights.VERSION, flush=True)
     for s in (signal.SIGTERM, signal.SIGINT):

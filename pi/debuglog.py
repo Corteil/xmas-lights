@@ -28,7 +28,7 @@ LONGEST = 2000
 STUCK = 3               # seconds without a sign of life
 ROOM = 200000000        # bytes to leave free on the card
 
-_SECRET = re.compile(r'("(?:hash|salt|key|echo|password|new|old|lat|lon|username)": ?)("(?:[^"\\]|\\.)*"?|-?[\d.]+)')
+_SECRET = re.compile(r'("(?:hash|salt|key|echo|password|text|new|old|lat|lon|username)": ?)("(?:[^"\\]|\\.)*"?|-?[\d.]+)')
 _ODD = re.compile(r"[\x00-\x1f\x7f-\x9f  ]")
 
 
