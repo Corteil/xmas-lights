@@ -74,6 +74,13 @@ class Fleet:
         boards asking where the server is: its Wi-Fi only works one way."""
         return not self.is_server() and self.now - self._heard > DEAF
 
+    def note(self, text):
+        """Something for the server's list of what has happened."""
+        if self.is_server():
+            self.app.events.add(text)
+        elif self.server:
+            self.link.send(self.server["address"], {"t": "note", "id": self.app.id, "text": text[:120]})
+
     def cut_off(self):
         """A client that hears the server's calls, but whose reports are not
         answered: what it sends does not get through. With the server down its

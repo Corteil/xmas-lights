@@ -266,5 +266,16 @@ class Lost(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(b.app.fleet.cut_off())
 
 
+    async def test_a_client_note_goes_to_the_server(self):
+        await self.start(2)
+        a, b = self.boards
+        b.app.fleet.note("Update to 9 started on B2 (was 1)")
+        for _ in range(40):
+            if any("B2" in e[1] for e in a.app.events.list()):
+                break
+            await asyncio.sleep(0.05)
+        self.assertEqual(a.app.events.list()[0][1], "Update to 9 started on B2 (was 1)")
+
+
 if __name__ == "__main__":
     unittest.main()

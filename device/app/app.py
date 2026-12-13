@@ -42,7 +42,7 @@ if not board.small():
     import server
     loading()
 
-VERSION = "0.9.19"
+VERSION = "0.9.20"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000
@@ -137,6 +137,9 @@ class App:
 
     def time_from(self):
         return ("internet", "server", "phone")[self._utc[2]] if self._utc else None
+
+    def version(self):
+        return VERSION
 
     def restart(self, why):
         board.write_why(why, self.root + "/why")

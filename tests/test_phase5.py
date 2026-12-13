@@ -95,6 +95,11 @@ class Updates(unittest.IsolatedAsyncioTestCase):
             return part
         await self.u.file(name, len(data) if length is None else length, read)
 
+    async def test_the_start_is_in_the_list(self):
+        self.u.begin(self.request())
+        text = self.app.events.list()[0][1]
+        self.assertTrue(text.startswith("Update to 9 started on B1 (was 0."), text)
+
     async def test_sent_by_the_tool(self):
         said = []
         slot = await asyncio.to_thread(push.send, self.ip, FILES, "9", KEY, lambda *a, **k: said.append(a))

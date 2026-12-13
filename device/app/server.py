@@ -31,6 +31,10 @@ class Server(fleet.Fleet):
             if self.is_server():
                 self._heard_board(m, address)
             return None
+        if m["t"] == "note":
+            if self.is_server() and isinstance(m.get("text"), str):
+                self.app.events.add(m["text"][:120])
+            return None
         if m["t"] == "where":
             if self.is_server() and m.get("id") != self.app.id:
                 self.link.send(address, self._call())

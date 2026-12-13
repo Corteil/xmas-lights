@@ -143,6 +143,8 @@ class Updater:
         self.files, self.done = files, set()
         self.busy = True
         self.since = self.app.ms()
+        self.app.fleet.note("Update to %s started on %s (was %s)" % (
+            version[:20], self.app.cfg["name"] or self.app.id, self.app.version()))
 
     async def file(self, name, length, read):
         """Take one file. read(n) gives up to n bytes."""
