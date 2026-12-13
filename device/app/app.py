@@ -42,7 +42,7 @@ if not board.small():
     import server
     loading()
 
-VERSION = "0.9.13"
+VERSION = "0.9.14"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000

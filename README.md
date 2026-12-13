@@ -55,6 +55,9 @@ sunset with Fire, Candy cane at 00:00, off at 01:00. One event is fine too, such
 as just off at 01:00. Tick **Once** to give each event its own date, such as on
 24 Dec at 18:00 and off 26 Dec at 01:00; it runs once, and the days are not used.
 While two schedules run at the same time, the one that started last is in charge.
+After each event the server checks every board is showing it; one that missed
+it (a Wi-Fi drop, say) is put right within a minute, unless its lights were
+changed by hand since. The Status tab notes it.
 
 The password is off until you switch it on. With it on, Echos must be found again
 within 5 minutes ("Alexa, discover devices"); later, press "Let an Echo join"

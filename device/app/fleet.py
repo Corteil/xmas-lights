@@ -30,6 +30,9 @@ class Fleet:
         self._times = []
         self._busy = set()
         self._gone = set()      # server: boards it has noted as offline
+        self._hand = {}         # server: id -> when its lights were last changed by hand
+        self._follow = {}       # server: id -> the schedule event it is checked against
+        self._followed = 0
 
     @property
     def now(self):

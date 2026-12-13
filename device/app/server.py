@@ -13,6 +13,11 @@ from link import EVERYONE
 from shared import SECRET, SETTINGS
 
 LOOK = ("pattern", "colours", "size", "pick", "flash", "second", "choice")
+# After a schedule event the server checks each board is showing it, and puts it
+# right if not: from GRACE ms after the event, for up to WINDOW seconds.
+GRACE = 20000
+WINDOW = 180
+TRIES = 3
 
 
 class Server(fleet.Fleet):
@@ -154,6 +159,9 @@ class Server(fleet.Fleet):
     async def tell(self, target, what, data):
         """Pass something on to a board, a group or all. Returns who missed it."""
         who = self.members(target)
+        if what == "state":
+            for b in who:
+                self._hand[b] = self.now     # by hand: the schedule checks leave it be
         live = [b for b in who if self.online(b)]
         if not live:
             raise ValueError("that board is offline" if len(who) == 1 else "no board there is online")
@@ -332,9 +340,61 @@ class Server(fleet.Fleet):
         return {"me": self.app.id, "server": True, "boards": boards,
                 "groups": self.shared.get("groups")}
 
+    def follow(self):
+        """Check that each board shows the schedule event it should, soon after
+        the event, and put it right if it missed it."""
+        utc = self.app.utc()
+        if utc is None or not self.is_server():
+            return
+        lists = self.shared
+        sched, groups, place = lists.get("schedules"), lists.get("groups"), lists.get("place")
+        hand, now, watch = self._hand, self.now, self._follow
+        for who in list(self.boards):
+            found = schedule.latest(sched, who, groups, place, utc)
+            if not found or utc - found[0] > WINDOW or not self.online(who):
+                watch.pop(who, None)
+                continue
+            u, s, day, i, ts, live = found
+            key = [s["id"], day, i, s.get("rev")]
+            w = watch.get(who)
+            if not w or w["key"] != key:
+                # from when it happened, or from now for one just saved
+                w = watch[who] = {"key": key, "since": now - max(0, utc - u) * 1000, "tries": 0, "done": False,
+                                  "want": schedule.turn(schedule.events(s)[i])}
+            b = self.boards[who]
+            if (w["done"] or hand.get(who, -1) >= w["since"] or now - w["since"] < GRACE
+                    or b[1] < w["since"] + GRACE // 2 or who in self._busy):
+                continue
+            if self._shows(b[2]["state"], w["want"]):
+                w["done"] = True
+            elif w["tries"] < TRIES and not w.get("asking"):
+                w["tries"] += 1
+                w["since"] = now            # give it time to answer before looking again
+                if w["tries"] == 1:
+                    self.app.events.add("Put right: %s had missed its schedule" % (b[2]["name"] or who))
+                asyncio.create_task(self._put_right(who, w))
+
+    @staticmethod
+    def _shows(state, want):
+        if not want["on"]:
+            return not state.get("on")
+        return (state.get("on") and state.get("pattern") == want["pattern"]
+                and state.get("brightness") == want.get("brightness", state.get("brightness")))
+
+    async def _put_right(self, who, w):
+        w["asking"] = True
+        try:
+            await self._ask(who, "state", w["want"])
+        except Exception as e:      # offline or gone: looked at again next time
+            print("put right", who, repr(e))
+        w["asking"] = False
+
     def tick(self):
         if not self.is_server():
             return super().tick()
+        if self.now >= self._followed:
+            self._followed = self.now + 1000
+            self.follow()
         if self.now < self._next:
             return
         self._next = self.now + fleet.CALL

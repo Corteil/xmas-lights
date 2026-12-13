@@ -1,4 +1,5 @@
 """Schedules made of events (0.9.13)."""
+import asyncio
 import json
 import os
 import sys
@@ -8,7 +9,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_phase4 as p4  # noqa: E402
 from test_phase4 import EVERY, LONDON, at, make, uk  # noqa: E402
 
+import api  # noqa: E402
 import checks  # noqa: E402
+import server  # noqa: E402
 import schedule  # noqa: E402
 
 
@@ -114,8 +117,8 @@ class Checks(unittest.TestCase):
 
 
 class Runner(unittest.IsolatedAsyncioTestCase):
-    setUp, tearDown, go, start, save, now = (p4.Running.setUp, p4.Running.tearDown, p4.Running.go,
-                                             p4.Running.start, p4.Running.save, p4.Running.now)
+    setUp, asyncTearDown, go, start, save, now = (p4.Running.setUp, p4.Running.asyncTearDown, p4.Running.go,
+                                                  p4.Running.start, p4.Running.save, p4.Running.now)
 
     async def test_events_change_the_lights(self):
         await self.start()
@@ -148,6 +151,48 @@ class Runner(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.now(), [(True, "fire")])  # not put back to tree
         self.go(2026, 12, 12, 23)
         self.assertEqual(self.now(), [(False, "fire")])
+
+
+class PutRight(unittest.IsolatedAsyncioTestCase):
+    setUp, go, start, save, now = (p4.Running.setUp, p4.Running.go, p4.Running.start,
+                                   p4.Running.save, p4.Running.now)
+
+    async def asyncSetUp(self):
+        self.old_server = server.GRACE
+        server.GRACE = 400
+
+    async def asyncTearDown(self):
+        server.GRACE = self.old_server
+        await p4.Running.asyncTearDown(self)
+
+    async def wait(self, want, secs=4):
+        for _ in range(int(secs / 0.05)):
+            if self.now() == want:
+                return True
+            await asyncio.sleep(0.05)
+        return False
+
+    async def test_a_board_that_missed_it_is_put_right(self):
+        await self.start(2)
+        a, b = self.boards
+        self.go(2026, 12, 12, 12)
+        await self.save(make(look={"pattern": "fire", "brightness": 80}))
+        self.go(2026, 12, 12, 18, on=[a])               # b misses it
+        self.assertTrue(await self.wait([(True, "fire"), (True, "fire")]), self.now())
+        self.assertEqual(b.app.state.data["brightness"], 80)
+        self.assertIn("Put right: B2 had missed its schedule", [e[1] for e in a.app.events.list()])
+        self.go(2026, 12, 12, 23, on=[a])               # and off
+        self.assertTrue(await self.wait([(False, "fire"), (False, "fire")]), self.now())
+
+    async def test_a_change_by_hand_is_left_alone(self):
+        await self.start(2)
+        a, b = self.boards
+        self.go(2026, 12, 12, 12)
+        await self.save(make(look={"pattern": "fire"}))
+        self.go(2026, 12, 12, 18)
+        await api.handle(a.app, "POST", "/api/boards/%s/state" % b.id, {"pattern": "snow"})
+        self.assertFalse(await self.wait([(True, "fire"), (True, "fire")], 1.5))
+        self.assertEqual(self.now(), [(True, "fire"), (True, "snow")])
 
 
 if __name__ == "__main__":
