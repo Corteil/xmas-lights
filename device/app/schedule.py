@@ -6,6 +6,9 @@ or sunrise (minus is before):
 {"id": 1, "use": true, "who": ["all"], "days": [0, 1, 2, 3, 4, 5, 6],
  "dates": ["12-01", "01-06"], "start": {"at": "sunset", "min": -15},
  "end": {"at": "time", "min": 1380}, "look": {"pattern": "tree", ...}}
+
+"end" can be None: the lights come on and stay on until changed by hand or by
+another schedule. An off time at or before the on time is the next day.
 """
 import json
 import os
@@ -14,6 +17,7 @@ import when
 
 AT = ("time", "sunset", "sunrise")
 MOST = 20
+STAY = 60           # seconds a schedule with no off time counts as running
 
 
 def month_day(text):
@@ -61,8 +65,12 @@ def _at(t, day, place):
 
 
 def span(s, day, place):
-    """(on, off) for a schedule starting on this day."""
-    start, end = _at(s["start"], day, place), _at(s["end"], day, place)
+    """(on, off) for a schedule starting on this day. One with no off time is
+    "running" for its first minute only, long enough to switch the lights on."""
+    start = _at(s["start"], day, place)
+    if s["end"] is None:
+        return start, start + STAY
+    end = _at(s["end"], day, place)
     if end <= start:
         end = _at(s["end"], day + 1, place)
     return start, end
@@ -84,13 +92,14 @@ def active(schedules, who, groups, place, utc):
 
 
 def upcoming(s, place, utc):
-    """(on, off) that is running or comes next, or None."""
+    """(on, off) that is running or comes next, or None. off is None for a
+    schedule with no off time."""
     today = when.local_day(utc, place)
     for day in range(today - 1, today + 367):
         if runs_on(s, day):
             start, end = span(s, day, place)
             if end > utc:
-                return start, end
+                return start, None if s["end"] is None else end
     return None
 
 
@@ -122,11 +131,12 @@ class Runner:
         if now:
             change = dict(now[0]["look"], on=True)
         else:
-            # It has ended: lights off. But if it was deleted, switched off or no
-            # longer for this board, leave the lights as they are.
+            # It has ended: lights off. But if it was deleted, switched off, no
+            # longer for this board or has no off time, leave the lights as they are.
             change = None
             for s in schedules:
-                if s["id"] == self.last[0] and s["use"] and covers(s, app.id, groups):
+                if (s["id"] == self.last[0] and s["use"] and s["end"] is not None
+                        and covers(s, app.id, groups)):
                     change = {"on": False}
         self.last = key
         if change:

@@ -159,7 +159,7 @@ p.bad{color:var(--bad)!important}
 <div id="sgroup" class="row" style="margin-top:10px" hidden><input type="text" id="sgname" maxlength="24" autocomplete="off" placeholder="Name for these boards" aria-label="Name for a group of the ticked boards" style="flex:1;min-width:130px"><button type="button" id="sgmake">Make a group</button></div></fieldset>
 <fieldset><legend>Days</legend><div id="sdays" class="row"></div></fieldset>
 <fieldset><legend>Turn on</legend><div class="row"><select id="son" aria-label="Turn on"></select><input type="time" id="son_t" aria-label="On time"><label id="son_l"><input type="number" id="son_m" min="1" max="360"> minutes</label></div></fieldset>
-<fieldset><legend>Turn off</legend><div class="row"><select id="soff" aria-label="Turn off"></select><input type="time" id="soff_t" aria-label="Off time"><label id="soff_l"><input type="number" id="soff_m" min="1" max="360"> minutes</label></div></fieldset>
+<fieldset><legend>Turn off</legend><div class="row"><select id="soff" aria-label="Turn off"></select><input type="time" id="soff_t" aria-label="Off time"><label id="soff_l"><input type="number" id="soff_m" min="1" max="360"> minutes</label></div><p id="snext" style="margin:6px 0 0;color:var(--dim)" hidden>That is the next day: the lights stay on past midnight.</p></fieldset>
 <fieldset><legend>Dates</legend><label class="ck"><input type="checkbox" id="sdates"> Only between these dates each year</label>
 <div class="row" id="sdbox"><span class="row"><input type="number" id="d1" min="1" max="31" aria-label="First day"><select id="m1" aria-label="First month"></select></span>to<span class="row"><input type="number" id="d2" min="1" max="31" aria-label="Last day"><select id="m2" aria-label="Last month"></select></span></div></fieldset>
 <fieldset><legend>Show</legend><div class="f"><label for="spat">Pattern</label><select id="spat"></select>
@@ -787,6 +787,9 @@ const two=n=>String(n).padStart(2,'0'),ssay=(t,bad)=>{$('smsg').textContent=t;$(
 const zone=()=>sch.place.tz||'Europe/London';
 const clock=u=>new Date(u*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:zone()});
 const dayText=u=>{const f=x=>new Date(x*1000).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:zone()});const d=f(u);return d===f(sch.utc)?'today':d===f(sch.utc+86400)?'tomorrow':d};
+// an off time at or before the on time, both at set times, is the next day
+const overnight=s=>s.end&&s.start.at==='time'&&s.end.at==='time'&&s.end.min<=s.start.min;
+const nextDay=()=>{const a=getWhen('son'),b=getWhen('soff');return overnight({start:a,end:b})};
 function moment(t){if(t.at==='time')return two(Math.floor(t.min/60))+':'+two(t.min%60);const m=Math.abs(t.min);return m?m+' min '+(t.min<0?'before ':'after ')+t.at:t.at}
 function days(d){return d.length===7?'every day':d.join()==='0,1,2,3,4'?'weekdays':d.join()==='5,6'?'weekends':d.map(i=>DAYS[i]).join(', ')}
 const whoName=w=>w==='all'?'All lights':w.startsWith('group:')?(groups.find(g=>'group:'+g.id===w)||{name:'(deleted group)'}).name:nameOf(boards.find(b=>b.id===w)||{id:w});
@@ -805,10 +808,10 @@ function paintS(){
   $('slist').replaceChildren(...sch.list.map((s,k)=>{
     const d=document.createElement('div'),h=document.createElement('b'),t=document.createElement('p'),r=document.createElement('div');
     d.className='one'+(s.use?'':' no');h.textContent=s.who.map(whoName).join(', ')+': '+(pats.find(p=>p.key===s.look.pattern)||{}).name;
-    let x=moment(s.start)+' to '+moment(s.end)+', '+days(s.days);
+    let x=s.end?moment(s.start)+' to '+moment(s.end)+(overnight(s)?' the next day':'')+', '+days(s.days):'On at '+moment(s.start)+', stays on, '+days(s.days);
     if(s.dates)x+=', '+s.dates.map(d=>+d.slice(3)+' '+MONTHS[+d.slice(0,2)-1].slice(0,3)).join(' to ');
     const n=s.next;
-    x+='. '+(!s.use?'Switched off.':!covers(s).length?'Does nothing: there are no lights in it.':!n?'Never runs.':n[0]<=sch.utc?'On now, until '+clock(n[1])+'.':'Next on '+dayText(n[0])+' at '+clock(n[0])+', off at '+clock(n[1])+'.');
+    x+='. '+(!s.use?'Switched off.':!covers(s).length?'Does nothing: there are no lights in it.':!n?'Never runs.':n[0]<=sch.utc?(n[1]?'On now, until '+clock(n[1])+'.':'Switched on at '+clock(n[0])+'.'):'Next on '+dayText(n[0])+' at '+clock(n[0])+(n[1]?', off at '+clock(n[1])+(dayText(n[1])!==dayText(n[0])?' '+dayText(n[1]):''):', stays on')+'.');
     t.textContent=x;r.className='row';
     const e=document.createElement('button'),u=document.createElement('button');e.textContent='Edit';e.onclick=()=>openS(k);
     u.textContent=s.use?'Switch off':'Switch on';u.onclick=()=>saveS(sch.list.map((q,i)=>i===k?{...q,use:!q.use}:q),s.use?'Switched off':'Switched on');
@@ -817,7 +820,7 @@ function paintS(){
   }));
 }
 function clash(){
-  const on=sch.list.filter(s=>s.use&&s.next);
+  const on=sch.list.filter(s=>s.use&&s.next&&s.next[1]);
   for(let i=0;i<on.length;i++)for(let j=0;j<i;j++){
     const a=on[i],b=on[j],both=covers(a).filter(x=>covers(b).includes(x));
     if(both.length&&a.next[0]<b.next[1]&&b.next[0]<a.next[1])return ' Two schedules overlap on '+both.map(nameOf).join(', ')+': the one that starts later wins.';
@@ -828,9 +831,9 @@ async function saveS(list,done){
   try{sch=await call('/api/schedules',list.map(({next,...s})=>s));closeS();paintS();ssay(done+'.'+clash());setTimeout(()=>refresh().catch(()=>{}),1500)}
   catch(e){ssay(e.told?e.message:'Not saved: cannot reach the lights',true)}
 }
-function setWhen(id,t){const k=WHEN.findIndex(w=>w[0]===t.at&&(t.at==='time'||w[1]===Math.sign(t.min)));$(id).value=k;$(id+'_t').value=t.at==='time'?two(Math.floor(t.min/60))+':'+two(t.min%60):'18:00';$(id+'_m').value=t.at!=='time'&&t.min?Math.abs(t.min):30;showWhen(id)}
-function showWhen(id){const w=WHEN[$(id).value];$(id+'_t').hidden=w[0]!=='time';$(id+'_l').hidden=w[0]==='time'||!w[1]}
-function getWhen(id){const w=WHEN[$(id).value];if(w[0]==='time'){const[h,m]=$(id+'_t').value.split(':');return{at:'time',min:h*60+ +m}}return{at:w[0],min:w[1]*$(id+'_m').value}}
+function setWhen(id,t){if(!t){$(id).value='none';$(id+'_t').value='23:00';$(id+'_m').value=30;return showWhen(id)}const k=WHEN.findIndex(w=>w[0]===t.at&&(t.at==='time'||w[1]===Math.sign(t.min)));$(id).value=k;$(id+'_t').value=t.at==='time'?two(Math.floor(t.min/60))+':'+two(t.min%60):'18:00';$(id+'_m').value=t.at!=='time'&&t.min?Math.abs(t.min):30;showWhen(id)}
+function showWhen(id){const w=WHEN[$(id).value];$(id+'_t').hidden=!w||w[0]!=='time';$(id+'_l').hidden=!w||w[0]==='time'||!w[1];if(id!=='son')$('snext').hidden=!nextDay()}
+function getWhen(id){const w=WHEN[$(id).value];if(!w)return null;if(w[0]==='time'){const[h,m]=$(id+'_t').value.split(':');return{at:'time',min:h*60+ +m}}return{at:w[0],min:w[1]*$(id+'_m').value}}
 // The lights a schedule is for: all, groups, then boards.
 const ticked=()=>[...$('swho').querySelectorAll('input:checked')].map(c=>c.value);
 function paintWho(who){
@@ -874,7 +877,8 @@ function openS(k){
   $('scopy').textContent='Copy what '+$('title').textContent+' is showing now';$('scopied').textContent='';
   $('sform').hidden=false;$('sadd').hidden=true;$('p-schedules').classList.remove('wide');if(innerWidth<900)$('sform').scrollIntoView({block:'start'});else scrollTo(0,0);
 }
-opts($('son'),WHEN.map((w,i)=>[i,w[2]]));opts($('soff'),WHEN.map((w,i)=>[i,w[2]]));
+opts($('son'),WHEN.map((w,i)=>[i,w[2]]));opts($('soff'),[...WHEN.map((w,i)=>[i,w[2]]),['none','Don\u2019t turn off']]);
+for(const i of ['son_t','soff_t'])$(i).oninput=()=>showWhen('soff');
 for(const m of ['m1','m2'])opts($(m),MONTHS.map((n,i)=>[i+1,n]));
 for(const w of ['son','soff'])$(w).onchange=()=>{showWhen(w);if($(w).value>0&&sch.place.lat===undefined)ssay('Set your location first, to use sunset or sunrise: it is under Settings, Web server settings',true)};
 $('sdates').onchange=()=>$('sdbox').hidden=!$('sdates').checked;

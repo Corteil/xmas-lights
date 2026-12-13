@@ -58,7 +58,10 @@ class Events:
         place = lists.get("place")
         today = when.local_day(utc, place)
         now = {}
+        self._lasting = set()
         for s in lists.get("schedules"):
+            if s["end"] is None:
+                self._lasting.add(s["id"])      # it never "ends"
             if s["use"]:
                 for day in (today - 1, today, today + 1):
                     if schedule.runs_on(s, day):
@@ -70,6 +73,6 @@ class Events:
                 if k not in self._running:
                     self.add("Schedule started: " + now[k])
             for k in self._running:
-                if k not in now:
+                if k not in now and k not in self._lasting:
                     self.add("Schedule ended: " + self._running[k])
         self._running = now

@@ -5,7 +5,7 @@ from state import State
 
 def _moment(t, place):
     if not isinstance(t, dict) or t.get("at") not in AT:
-        raise ValueError("a schedule needs an on time and an off time")
+        raise ValueError("a schedule needs an on time")
     m = t.get("min")
     low, high = (0, 1439) if t["at"] == "time" else (-360, 360)
     if isinstance(m, bool) or not isinstance(m, int) or not low <= m <= high:
@@ -56,7 +56,7 @@ def check_schedules(new, old, ver, place, boards, groups):
         State(None).change(look)        # the same checks as any other change
         item = {"id": sid, "use": s.get("use") is not False, "who": who,
                 "days": sorted(set(days)), "dates": dates, "start": _moment(s.get("start"), place),
-                "end": _moment(s.get("end"), place), "look": look}
+                "end": None if s.get("end") is None else _moment(s["end"], place), "look": look}
         was = before.get(sid)
         item["rev"] = was["rev"] if was and all(was.get(k) == item[k] for k in item) else ver
         out.append(item)

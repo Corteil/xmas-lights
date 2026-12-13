@@ -377,6 +377,8 @@ def groups(s, o):
 
 
 def moment(t):
+    if t is None:
+        return "stays on"
     if t["at"] == "time":
         return "%02d:%02d" % divmod(t["min"], 60)
     m = t["min"]

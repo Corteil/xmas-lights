@@ -46,6 +46,11 @@ when a board needs a look. Press a board's name there for its details and to
 restart it. Settings has two parts: the board's own, and the web server's (which
 board is the server, page name, Alexa, location, password).
 
+A schedule turns the lights on at a time, or before or after sunset or sunrise.
+The off time is optional: with **Don't turn off** they stay on until you change
+them. An off time at or before the on time is the next day, so 22:00 to 02:00
+runs past midnight, and belongs to the day it started on.
+
 The password is off until you switch it on. With it on, Echos must be found again
 within 5 minutes ("Alexa, discover devices"); later, press "Let an Echo join"
 first. The page is not encrypted, so do not reuse a password that matters. If it

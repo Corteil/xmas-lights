@@ -114,6 +114,21 @@ class Times(unittest.TestCase):
                         ((2027, 1, 7, 19), False)):
             self.assertEqual(self.on(s, *t), want, t)
 
+    def test_off_time_at_or_before_on_time_is_the_next_day(self):
+        s = make(start=at(22), end=at(2))
+        self.assertTrue(self.on(s, 2026, 12, 12, 23, 59))
+        self.assertTrue(self.on(s, 2026, 12, 13, 0, 0))
+        self.assertTrue(self.on(s, 2026, 12, 13, 1, 59))
+        self.assertFalse(self.on(s, 2026, 12, 13, 2, 0))
+        start, end = schedule.span(make(start=at(18), end=at(18)), when.day_number(2026, 12, 12), {})
+        self.assertEqual(end - start, 24 * 3600)
+
+    def test_no_off_time(self):
+        s = make(end=None)
+        self.assertTrue(self.on(s, 2026, 12, 12, 18, 0))
+        self.assertFalse(self.on(s, 2026, 12, 12, 18, 1))      # it has done its job by then
+        self.assertEqual(schedule.upcoming(s, {}, uk(2026, 12, 12, 12)), (uk(2026, 12, 12, 18), None))
+
     def test_clock_changes(self):
         s = make()
         for d in ((2026, 3, 28), (2026, 3, 29), (2026, 10, 24), (2026, 10, 25)):
@@ -237,6 +252,23 @@ class Running(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.now(), [(True, "snow")])
         self.go(2026, 12, 13, 18)
         self.assertEqual(self.now(), [(True, "tree")])
+
+    async def test_no_off_time_stays_on(self):
+        await self.start()
+        self.go(2026, 12, 12, 12)
+        await self.save(make(end=None, look={"pattern": "tree"}))
+        self.assertIsNone(self.boards[0].app.fleet.shared.get("schedules")[0]["end"])
+        self.go(2026, 12, 12, 18)
+        self.assertEqual(self.now(), [(True, "tree")])
+        for t in ((2026, 12, 12, 18, 2), (2026, 12, 12, 23, 30), (2026, 12, 13, 9)):
+            self.go(*t)
+            self.assertEqual(self.now(), [(True, "tree")])
+        self.boards[0].app.state.change({"on": False})          # off by hand
+        self.go(2026, 12, 13, 12)
+        self.assertEqual(self.now(), [(False, "tree")])
+        self.go(2026, 12, 13, 18)                                # and on again the next evening
+        self.assertEqual(self.now(), [(True, "tree")])
+        self.assertNotIn("Schedule ended", " ".join(str(e) for e in self.boards[0].app.events.list()))
 
     async def test_power_cut(self):
         await self.start()
