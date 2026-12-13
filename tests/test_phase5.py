@@ -100,6 +100,27 @@ class Updates(unittest.IsolatedAsyncioTestCase):
         text = self.app.events.list()[0][1]
         self.assertTrue(text.startswith("Update to 9 started on B1 (was 0."), text)
 
+    async def test_a_board_that_will_not_start_is_restarted_first(self):
+        import sender
+        old = sender.BEGIN_TRIES, sender.PAUSE
+        sender.BEGIN_TRIES, sender.PAUSE = 2, 0
+        self.addCleanup(lambda: setattr(sender, "BEGIN_TRIES", old[0]) or setattr(sender, "PAUSE", old[1]))
+        begin, asked = self.u.begin, []
+
+        def stuck(m):
+            if not asked:
+                raise RuntimeError("short of memory")
+            return begin(m)
+        self.u.begin = stuck
+        said = []
+        slot = await asyncio.to_thread(push.send, self.ip, FILES, "9", KEY, lambda *a, **k: said.append(a),
+                                       lambda: asked.append(1) or self.ip)
+        self.assertEqual((slot, asked), ("a", [1]))
+        self.assertIn(("  it will not start the update: restarting it first",), said)
+        self.u.begin, asked[:] = stuck, []
+        with self.assertRaises(SystemExit):         # and without a way to restart it
+            await asyncio.to_thread(push.send, self.ip, FILES, "9", KEY, lambda *a, **k: None)
+
     async def test_sent_by_the_tool(self):
         said = []
         slot = await asyncio.to_thread(push.send, self.ip, FILES, "9", KEY, lambda *a, **k: said.append(a))

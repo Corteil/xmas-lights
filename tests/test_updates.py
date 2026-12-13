@@ -137,14 +137,16 @@ class Order(unittest.TestCase):
     """The round of the boards, with a pretend sender."""
 
     def go(self, fails):
-        sent, ends = [], []
+        sent, ends, restarts = [], [], []
+        self.restarts = restarts
         u = updates.Updates.__new__(updates.Updates)
         u.app = types.SimpleNamespace(id="pi-me", updater=types.SimpleNamespace(key="k"))
         u._now, u._end = lambda t: None, lambda *a: ends.append(a)
         old = updates.sender.send, updates.sender.prove, updates.time.sleep
 
-        def send(ip, files, version, key, say):
+        def send(ip, files, version, key, say, restart=None):
             sent.append((ip, "pi/x" in files, "server.py" in files))
+            restarts.append(restart is not None)
             if fails == "lost " + ip:
                 raise updates.sender.Failed("Lost the board")
             return "a"
@@ -152,7 +154,7 @@ class Order(unittest.TestCase):
         updates.time = types.SimpleNamespace(sleep=lambda s: None)
         try:
             u._all([("plasma-1", "One", "1", False), ("plasma-2", "Two", "2", True), ("pi-me", "Pi", "3", False)],
-                   {"version": "2", "files": {"a": b"", "server.py": b""}, "pi": {"pi/x": b""}}, lambda f, *a: f(*a))
+                   {"version": "2", "files": {"a": b"", "server.py": b""}, "pi": {"pi/x": b""}}, lambda f, *a: f(*a), None)
         finally:
             updates.sender.send, updates.sender.prove = old[:2]
             updates.time = time
@@ -160,6 +162,7 @@ class Order(unittest.TestCase):
 
     def test_order_and_stopping(self):
         self.assertEqual(self.go(None)[0], [("1", False, True), ("2", False, False), ("3", True, True)])
+        self.assertEqual(self.restarts, [True, True, False])    # the Pi does not restart itself first
         sent, ends = self.go("1")
         self.assertEqual(len(sent), 1)
         self.assertIn("One was not updated: it went back to its old version. Nothing else", ends[0][0])

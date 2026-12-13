@@ -25,7 +25,7 @@ PI = os.path.join(ROOT, "pi")
 PI_FILES = ("host.py", "debuglog.py", "log.html", "sender.py", "updates.py", "piwifi.py", "release.pub")
 sys.path[:0] = [APP, PI]
 from board import SERVER_FILES  # noqa: E402
-from sender import Busy, call, prove, send  # noqa: E402
+from sender import Busy, back, call, prove, send  # noqa: E402
 
 
 def boards_at(server, key):
@@ -105,6 +105,27 @@ def version_of(files):
     return files["app.py"].decode().split('VERSION = "')[1].split('"')[0]
 
 
+def restart(server, key, who):
+    """Ask the server to restart a board (it can reach it when its web page is
+    stuck), and wait for it to come back. Its address, or None."""
+    since = time.time()
+    try:
+        call(server, "/api/boards/%s/restart" % who, {}, key=key)
+    except (OSError, Busy, http.client.HTTPException, SystemExit) as e:
+        print("  could not ask for a restart:", e)
+        return None
+
+    def find():
+        try:
+            for b in boards_at(server, key):
+                if b["id"] == who and b["online"]:
+                    return b["info"]["ip"], b["info"]["uptime"]
+        except (OSError, Busy, http.client.HTTPException):
+            pass
+        return None
+    return back(find, since)
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("board", nargs="*")
@@ -139,7 +160,8 @@ def main():
     for b in on:
         print("%s (%s), now %s" % (b["name"], b["id"], b["info"]["version"]))
         more = pi_package() if b["id"].startswith("pi-") else {}
-        slot = send(b["info"]["ip"], dict(for_board(files, b["info"]), **more), version, key)
+        slot = send(b["info"]["ip"], dict(for_board(files, b["info"]), **more), version, key,
+                    restart=lambda b=b: restart(o.server, key, b["id"]))
         if not prove(b["info"]["ip"], slot):
             raise SystemExit("  The new version did not work, and the board has gone back to the old one. Stopped.")
         print("  done")

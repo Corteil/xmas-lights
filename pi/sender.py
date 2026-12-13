@@ -44,22 +44,37 @@ def call(ip, path, body=None, raw=None, timeout=20, key=None):
 TROUBLE = (OSError, ValueError, http.client.HTTPException, Busy)
 
 
-def send(ip, files, version, key, say=print):
-    """Send and start an update. Returns the folder the board ran from before."""
-    listing = {n: [len(d), hashlib.sha256(d).hexdigest()] for n, d in files.items()}
-    for tries in range(12):
+BEGIN_TRIES, PAUSE = 12, 2
+
+
+def _begin(ip, version, listing, key):
+    """Start the update. None if the board will not, after a few tries."""
+    for tries in range(BEGIN_TRIES):
         try:
             was = call(ip, "/api/update")
             if not was["ready"]:
                 raise Failed("This board has no update key. Run tools/setup_board.py on it once, over USB")
             sig = update.sign(key, update.words(was["nonce"], version, listing))
             call(ip, "/api/update/begin", {"version": version, "files": listing, "signature": sig})
-            break
+            return was
         except TROUBLE:
             # it was short of memory just then, or the Wi-Fi dropped
-            if tries == 11:
-                raise Failed("The board will not start the update. Nothing on it has changed")
-            time.sleep(2)
+            time.sleep(PAUSE)
+    return None
+
+
+def send(ip, files, version, key, say=print, restart=None):
+    """Send and start an update. Returns the folder the board ran from before.
+    restart(), if given, restarts a board that will not start the update and
+    returns its address once it is back; then it is tried once more."""
+    listing = {n: [len(d), hashlib.sha256(d).hexdigest()] for n, d in files.items()}
+    was = _begin(ip, version, listing, key)
+    if was is None and restart:
+        say("  it will not start the update: restarting it first")
+        ip = restart()
+        was = ip and _begin(ip, version, listing, key)
+    if not was:
+        raise Failed("The board will not start the update. Nothing on it has changed")
     for k, n in enumerate(sorted(files)):
         say("\r  sending %d of %d   " % (k + 1, len(files)), end="", flush=True)
         for tries in range(5):
@@ -76,6 +91,24 @@ def send(ip, files, version, key, say=print):
     except TROUBLE:
         pass            # the answer was lost: prove() sees whether it started
     return was["slot"]
+
+
+def back(find, since, say=print, wait=180):
+    """After asking a board to restart: its address once it is back, or None.
+    find() gives (address, uptime in seconds) from the server's list, or None."""
+    end = time.time() + wait
+    time.sleep(5)
+    while time.time() < end:
+        got = find()
+        if got and got[1] < time.time() - since + 5:     # started since we asked
+            try:
+                call(got[0], "/api/update", timeout=4)
+                say("  it is back")
+                return got[0]
+            except TROUBLE:
+                pass
+        time.sleep(3)
+    return None
 
 
 def prove(ip, slot, say=print):

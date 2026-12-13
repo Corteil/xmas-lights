@@ -165,9 +165,27 @@ class Updates:
                             % (len(todo), "" if len(todo) == 1 else "s", self.bundle["version"]))
         loop = asyncio.get_running_loop()
         tell = lambda f, *a: loop.call_soon_threadsafe(f, *a)  # noqa: E731
-        threading.Thread(target=self._all, args=(todo, self.bundle, tell), daemon=True).start()
+        threading.Thread(target=self._all, args=(todo, self.bundle, tell, loop), daemon=True).start()
 
-    def _all(self, todo, b, tell):
+    def _restart(self, who, loop):
+        """In the thread: restart a board that will not start the update, and
+        wait for it to come back. Its address, or None."""
+        since = time.time()
+        try:
+            asyncio.run_coroutine_threadsafe(self.app.fleet.tell(who, "restart", None), loop).result(30)
+        except Exception as e:      # offline, or it did not answer
+            print("restart for update", who, repr(e))
+            return None
+        f = self.app.fleet
+
+        def find():
+            b = f.boards.get(who)
+            if b and f.online(who):
+                return b[2]["info"]["ip"], b[2]["info"]["uptime"]
+            return None
+        return sender.back(find, since, print)
+
+    def _all(self, todo, b, tell, loop):
         """In its own thread. The Pi restarts at the end of its own turn, which ends this."""
         done = []
         for k, (who, name, ip, kind) in enumerate(todo):
@@ -179,8 +197,13 @@ class Updates:
             if kind:            # a Plasma Stick has no use for the server's part
                 files = {n: d for n, d in files.items() if n not in SERVER_FILES}
             say("starting")
+
+            def again(who=who, name=name):
+                tell(self.app.events.add, name + " would not start the update: restarting it first")
+                return self._restart(who, loop)
             try:
-                slot = sender.send(ip, files, b["version"], self.app.updater.key, say)
+                slot = sender.send(ip, files, b["version"], self.app.updater.key, say,
+                                   None if who == self.app.id else again)
                 good = who == self.app.id or sender.prove(ip, slot, say)
                 why = "it went back to its old version"
             except (Exception, SystemExit) as e:
