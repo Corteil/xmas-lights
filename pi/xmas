@@ -376,13 +376,15 @@ def groups(s, o):
         print("%s: %s" % (g["name"], ", ".join(names.get(b, b) for b in g["boards"])))
 
 
-def moment(t):
+def moment(t, way="on"):
     if t is None:
-        return "stays on"
+        return "stays " + way
     if t["at"] == "time":
-        return "%02d:%02d" % divmod(t["min"], 60)
-    m = t["min"]
-    return t["at"] if not m else "%d min %s %s" % (abs(m), "before" if m < 0 else "after", t["at"])
+        out = "%02d:%02d" % divmod(t["min"], 60)
+    else:
+        m = t["min"]
+        out = t["at"] if not m else "%d min %s %s" % (abs(m), "before" if m < 0 else "after", t["at"])
+    return (t["date"] + " " + out) if t.get("date") else out
 
 
 def schedule(s, o):
@@ -404,11 +406,16 @@ def schedule(s, o):
     patt = {p["key"]: p["name"] for p in s.ask("/api/patterns")}
     if not rows:
         return print("No schedules yet: make them on the web page")
-    table(("No", "Use", "Lights", "On", "Off", "Days", "Pattern", "Next"), [[
-        r["id"], "on" if r["use"] else ("off", "33"), ", ".join(names.get(w, "(deleted)") for w in r["who"]),
-        moment(r["start"]), moment(r["end"]),
-        "every day" if len(r["days"]) == 7 else " ".join(DAYS[d] for d in r["days"]),
-        patt.get(r["look"]["pattern"], r["look"]["pattern"]), when((r.get("next") or [0])[0]) if r["use"] else "-"] for r in rows])
+    def row(r):
+        off = r.get("first") == "off"
+        return [r["id"], "on" if r["use"] else ("off", "33"), ", ".join(names.get(w, "(deleted)") for w in r["who"]),
+                ("off " if off else "on ") + moment(r["start"]),
+                ("on " if off else "off ") + moment(r["end"]) if r["end"] else moment(None, "off" if off else "on"),
+                "once" if r["start"].get("date") else
+                "every day" if len(r["days"]) == 7 else " ".join(DAYS[d] for d in r["days"]),
+                "-" if off and not r["end"] else patt.get(r["look"]["pattern"], r["look"]["pattern"]),
+                when(r["next"][0]) if r["use"] and r.get("next") else "-"]
+    table(("No", "Use", "Lights", "First", "Then", "Days", "Pattern", "Next"), [row(r) for r in rows])
 
 
 def wifi(s, o):
@@ -693,11 +700,12 @@ class Top:
         x = self.put(0, 1, "X-mass Lights", self.bold | self.yellow)
         x = self.put(0, x + 2, "%d of %d online" % (len(on), len(boards)), self.green if len(on) == len(boards) else self.red)
         x = self.put(0, x + 2, "%.1f A" % amps)
-        soon = sorted((r["next"][0], r) for r in L.schedules if r["use"] and r.get("next"))
+        soon = sorted((r for r in L.schedules if r["use"] and r.get("next")), key=lambda r: r["next"][0])
         if soon:
-            p = soon[0][1]["look"]["pattern"]
-            now = soon[0][0] <= time.time()
-            x = self.put(0, x + 2, "%s %s" % (L.patterns.get(p, {}).get("name", p), "is on" if now else "at " + when(soon[0][0])), self.cyan)
+            r = soon[0]
+            p = "Off" if r.get("first") == "off" else L.patterns.get(r["look"]["pattern"], {}).get("name", r["look"]["pattern"])
+            now = r["next"][0] <= time.time()
+            x = self.put(0, x + 2, "%s %s" % (p, "now" if now else "at " + when(r["next"][0])), self.cyan)
         if L.update.get("new"):
             x = self.put(0, x + 2, "version %s: press u" % L.update["new"], self.green)
         if L.trouble or time.time() - L.heard > 12:

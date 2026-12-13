@@ -7,8 +7,13 @@ or sunrise (minus is before):
  "dates": ["12-01", "01-06"], "start": {"at": "sunset", "min": -15},
  "end": {"at": "time", "min": 1380}, "look": {"pattern": "tree", ...}}
 
-"end" can be None: the lights come on and stay on until changed by hand or by
-another schedule. An off time at or before the on time is the next day.
+"first" says what happens at "start": "on" (the default) puts the look on,
+"off" switches the lights off, and then "end" does the other.
+"end" can be None: then the lights stay as "start" left them, until changed by
+hand or by another schedule. So {"first": "off", "end": None} only switches off.
+An "end" at or before "start" on the clock is the next day.
+Either time can have a "date": "2026-12-24". A schedule whose start has a date
+runs once, on that date, and its days and dates are not used.
 """
 import json
 import os
@@ -30,6 +35,26 @@ def month_day(text):
     return m * 100 + d
 
 
+def full_date(text):
+    """Day number of a date like 2026-12-24."""
+    if not isinstance(text, str) or len(text) != 10 or text[4] != "-" or text[7] != "-":
+        raise ValueError("dates look like 2026-12-24")
+    try:
+        y, m, d = int(text[:4]), int(text[5:7]), int(text[8:])
+        month_day(text[5:])
+    except ValueError:
+        raise ValueError("there is no date " + text)
+    if not 2000 <= y <= 2200:
+        raise ValueError("there is no date " + text)
+    return when.day_number(y, m, d)
+
+
+def dated(s):
+    """The day number a once-only schedule runs on, or None."""
+    d = s["start"].get("date")
+    return None if d is None else full_date(d)
+
+
 def covers(s, who, groups):
     for w in s["who"]:
         if w == "all" or w == who:
@@ -43,6 +68,9 @@ def covers(s, who, groups):
 
 def runs_on(s, day):
     """Does it start on this local day?"""
+    once = dated(s)
+    if once is not None:
+        return day == once
     if when.weekday(day) not in s["days"]:
         return False
     if s["dates"]:
@@ -70,6 +98,8 @@ def span(s, day, place):
     start = _at(s["start"], day, place)
     if s["end"] is None:
         return start, start + STAY
+    if s["end"].get("date"):
+        return start, _at(s["end"], full_date(s["end"]["date"]), place)
     end = _at(s["end"], day, place)
     if end <= start:
         end = _at(s["end"], day + 1, place)
@@ -83,7 +113,8 @@ def active(schedules, who, groups, place, utc):
     for k, s in enumerate(schedules):
         if not s["use"] or not covers(s, who, groups):
             continue
-        for day in (today - 1, today, today + 1):
+        once = dated(s)
+        for day in ((once,) if once is not None else (today - 1, today, today + 1)):
             if runs_on(s, day):
                 start, end = span(s, day, place)
                 if start <= utc < end and (best is None or (start, k) > best):
@@ -95,12 +126,17 @@ def upcoming(s, place, utc):
     """(on, off) that is running or comes next, or None. off is None for a
     schedule with no off time."""
     today = when.local_day(utc, place)
-    for day in range(today - 1, today + 367):
+    once = dated(s)
+    for day in ([once] if once is not None else range(today - 1, today + 367)):
         if runs_on(s, day):
             start, end = span(s, day, place)
             if end > utc:
                 return start, None if s["end"] is None else end
     return None
+
+
+def turn(s, way):
+    return dict(s["look"], on=True) if way == "on" else {"on": False}
 
 
 class Runner:
@@ -129,15 +165,15 @@ class Runner:
         if key == self.last:
             return
         if now:
-            change = dict(now[0]["look"], on=True)
+            change = turn(now[0], now[0].get("first", "on"))
         else:
-            # It has ended: lights off. But if it was deleted, switched off, no
-            # longer for this board or has no off time, leave the lights as they are.
+            # It has ended: the other way round. But if it was deleted, switched off,
+            # no longer for this board or has no end, leave the lights as they are.
             change = None
             for s in schedules:
                 if (s["id"] == self.last[0] and s["use"] and s["end"] is not None
                         and covers(s, app.id, groups)):
-                    change = {"on": False}
+                    change = turn(s, "off" if s.get("first", "on") == "on" else "on")
         self.last = key
         if change:
             try:

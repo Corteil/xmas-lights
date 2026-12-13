@@ -63,7 +63,8 @@ class Events:
             if s["end"] is None:
                 self._lasting.add(s["id"])      # it never "ends"
             if s["use"]:
-                for day in (today - 1, today, today + 1):
+                once = schedule.dated(s)
+                for day in ((once,) if once is not None else (today - 1, today, today + 1)):
                     if schedule.runs_on(s, day):
                         start, end = schedule.span(s, day, place)
                         if start <= utc < end:

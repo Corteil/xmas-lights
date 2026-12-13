@@ -129,6 +129,19 @@ class Times(unittest.TestCase):
         self.assertFalse(self.on(s, 2026, 12, 12, 18, 1))      # it has done its job by then
         self.assertEqual(schedule.upcoming(s, {}, uk(2026, 12, 12, 12)), (uk(2026, 12, 12, 18), None))
 
+    def test_once_on_set_dates(self):
+        s = make(start=dict(at(18), date="2026-12-24"), end=dict(at(1), date="2026-12-26"), days=[0])
+        self.assertFalse(self.on(s, 2026, 12, 24, 17, 59))
+        for d in ((2026, 12, 24, 18), (2026, 12, 25, 12), (2026, 12, 26, 0, 59)):
+            self.assertTrue(self.on(s, *d), d)                 # whatever the days say
+        self.assertFalse(self.on(s, 2026, 12, 26, 1))
+        self.assertFalse(self.on(s, 2027, 12, 24, 19))         # once only
+        self.assertEqual(schedule.upcoming(s, {}, uk(2026, 12, 1)), (uk(2026, 12, 24, 18), uk(2026, 12, 26, 1)))
+        self.assertIsNone(schedule.upcoming(s, {}, uk(2026, 12, 27)))
+        short = make(start=dict(at(22), date="2026-12-31"), end=at(1))     # no date on the second: next 01:00
+        self.assertTrue(self.on(short, 2027, 1, 1, 0, 30))
+        self.assertFalse(self.on(short, 2027, 1, 1, 1))
+
     def test_clock_changes(self):
         s = make()
         for d in ((2026, 3, 28), (2026, 3, 29), (2026, 10, 24), (2026, 10, 25)):
@@ -171,7 +184,13 @@ class Times(unittest.TestCase):
         def check(place={}, **k):
             return checks.check_schedules([make(**k)], [], 5, place, {"plasma-1"}, [{"id": 3, "name": "G", "boards": []}])
         self.assertEqual(check(who=["group:3", "plasma-1"])[0]["rev"], 5)
-        for bad in (dict(who=[]), dict(who=["nope"]), dict(who=[[]]), dict(days=[]), dict(days=[7]), dict(days=3),
+        self.assertEqual(check(first="off", end=None)[0]["first"], "off")
+        self.assertEqual(check()[0]["first"], "on")
+        check(start=dict(at(18), date="2026-12-24"), end=dict(at(1), date="2026-12-26"))
+        for bad in (dict(first="maybe"), dict(start=dict(at(18), date="2026-12-32")), dict(start=dict(at(18), date="24/12/2026")),
+                    dict(end=dict(at(1), date="2026-12-26")),
+                    dict(start=dict(at(18), date="2026-12-24"), end=dict(at(17), date="2026-12-24")),
+                    dict(who=[]), dict(who=["nope"]), dict(who=[[]]), dict(days=[]), dict(days=[7]), dict(days=3),
                     dict(dates=["12-32", "01-01"]), dict(dates=["1-1", "2-2"]), dict(dates=["12-01"]),
                     dict(start=at(24)), dict(start=None), dict(start={"at": "noon", "min": 0}),
                     dict(end={"at": "sunset", "min": 0}), dict(look={}), dict(look={"pattern": "gone"}),
@@ -269,6 +288,33 @@ class Running(unittest.IsolatedAsyncioTestCase):
         self.go(2026, 12, 13, 18)                                # and on again the next evening
         self.assertEqual(self.now(), [(True, "tree")])
         self.assertNotIn("Schedule ended", " ".join(str(e) for e in self.boards[0].app.events.list()))
+
+    async def test_off_first_then_on(self):
+        await self.start()
+        a = self.boards[0].app
+        self.go(2026, 12, 12, 12)
+        await self.save(make(first="off", start=at(1), end=at(6, 30), look={"pattern": "snow"}))
+        self.go(2026, 12, 13, 0, 59)
+        self.assertEqual(self.now(), [(True, "warm_white")])
+        self.go(2026, 12, 13, 1)
+        self.assertEqual(self.now(), [(False, "warm_white")])
+        self.go(2026, 12, 13, 6, 30)
+        self.assertEqual(self.now(), [(True, "snow")])
+        a.state.change({"pattern": "fire"})
+        self.go(2026, 12, 13, 12)
+        self.assertEqual(self.now(), [(True, "fire")])
+
+    async def test_off_only(self):
+        await self.start()
+        self.go(2026, 12, 12, 12)
+        await self.save(make(first="off", start=at(1), end=None))
+        self.go(2026, 12, 13, 1)
+        self.assertEqual(self.now(), [(False, "warm_white")])
+        self.boards[0].app.state.change({"on": True})
+        self.go(2026, 12, 13, 9)
+        self.assertEqual(self.now(), [(True, "warm_white")])     # left alone until the next 01:00
+        self.go(2026, 12, 14, 1)
+        self.assertEqual(self.now(), [(False, "warm_white")])
 
     async def test_power_cut(self):
         await self.start()

@@ -46,10 +46,14 @@ when a board needs a look. Press a board's name there for its details and to
 restart it. Settings has two parts: the board's own, and the web server's (which
 board is the server, page name, Alexa, location, password).
 
-A schedule turns the lights on at a time, or before or after sunset or sunrise.
-The off time is optional: with **Don't turn off** they stay on until you change
-them. An off time at or before the on time is the next day, so 22:00 to 02:00
-runs past midnight, and belongs to the day it started on.
+A schedule does two things: **First** turns the lights on or off, at a time or
+before or after sunset or sunrise, and **Then** does the other. Then is optional,
+so a schedule can just switch the lights off at 01:00, or switch them on and
+leave them on. Off at 01:00 and on at 06:30 puts the pattern back on in the
+morning. A second time at or before the first is the next day, so 22:00 to 02:00
+runs past midnight, and belongs to the day it started on. Tick **Once, on set
+dates** to give each time its own date, such as on 24 Dec at 18:00 and off
+26 Dec at 01:00; it runs once, and the days are not used.
 
 The password is off until you switch it on. With it on, Echos must be found again
 within 5 minutes ("Alexa, discover devices"); later, press "Let an Echo join"

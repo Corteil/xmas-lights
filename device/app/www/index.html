@@ -86,7 +86,7 @@ button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 .sw.now input{outline:3px solid var(--lamp);outline-offset:1px}
 fieldset{border:0;padding:0;margin:0 0 18px;min-width:0}legend{font-weight:600;padding:0;margin-bottom:8px}
 #sform input[type=number]{width:76px;padding:10px 8px}#sform .f{grid-template-columns:1fr minmax(0,180px)}
-input[type=time]{background:#223029;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px}
+input[type=time],input[type=date]{background:#223029;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px}
 #sdays button{min-width:44px;padding:8px}#sdays button[aria-pressed=true],.go{background:var(--lamp);border-color:var(--lamp);color:#2a1a00;font-weight:600}
 .ck{display:flex;align-items:center;gap:10px;min-height:38px}.ck input{width:22px;height:22px;accent-color:var(--lamp)}
 .one{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}.one.no{opacity:.6}.one p{margin:2px 0 8px}
@@ -157,12 +157,13 @@ p.bad{color:var(--bad)!important}
 <h2 id="stitle"></h2>
 <fieldset><legend>Lights</legend><div id="swho" class="g" style="margin:0"></div>
 <div id="sgroup" class="row" style="margin-top:10px" hidden><input type="text" id="sgname" maxlength="24" autocomplete="off" placeholder="Name for these boards" aria-label="Name for a group of the ticked boards" style="flex:1;min-width:130px"><button type="button" id="sgmake">Make a group</button></div></fieldset>
-<fieldset><legend>Days</legend><div id="sdays" class="row"></div></fieldset>
-<fieldset><legend>Turn on</legend><div class="row"><select id="son" aria-label="Turn on"></select><input type="time" id="son_t" aria-label="On time"><label id="son_l"><input type="number" id="son_m" min="1" max="360"> minutes</label></div></fieldset>
-<fieldset><legend>Turn off</legend><div class="row"><select id="soff" aria-label="Turn off"></select><input type="time" id="soff_t" aria-label="Off time"><label id="soff_l"><input type="number" id="soff_m" min="1" max="360"> minutes</label></div><p id="snext" style="margin:6px 0 0;color:var(--dim)" hidden>That is the next day: the lights stay on past midnight.</p></fieldset>
-<fieldset><legend>Dates</legend><label class="ck"><input type="checkbox" id="sdates"> Only between these dates each year</label>
+<fieldset><legend>First</legend><div class="row"><select id="sfirst" aria-label="First"><option value="on">Turn on</option><option value="off">Turn off</option></select><select id="son" aria-label="When first"></select><input type="date" id="son_d" aria-label="First date"><input type="time" id="son_t" aria-label="First time"><label id="son_l"><input type="number" id="son_m" min="1" max="360"> minutes</label></div>
+<label class="ck" style="margin-top:10px"><input type="checkbox" id="sonce"> Once, on set dates</label></fieldset>
+<fieldset><legend id="sthen">Then turn off</legend><div class="row"><select id="soff" aria-label="When then"></select><input type="date" id="soff_d" aria-label="Second date"><input type="time" id="soff_t" aria-label="Second time"><label id="soff_l"><input type="number" id="soff_m" min="1" max="360"> minutes</label></div><p id="snext" style="margin:6px 0 0;color:var(--dim)" hidden>That is the next day, past midnight.</p></fieldset>
+<fieldset id="sdaysf"><legend>Days</legend><div id="sdays" class="row"></div></fieldset>
+<fieldset id="sdatesf"><legend>Dates</legend><label class="ck"><input type="checkbox" id="sdates"> Only between these dates each year</label>
 <div class="row" id="sdbox"><span class="row"><input type="number" id="d1" min="1" max="31" aria-label="First day"><select id="m1" aria-label="First month"></select></span>to<span class="row"><input type="number" id="d2" min="1" max="31" aria-label="Last day"><select id="m2" aria-label="Last month"></select></span></div></fieldset>
-<fieldset><legend>Show</legend><div class="f"><label for="spat">Pattern</label><select id="spat"></select>
+<fieldset id="sshow"><legend>Show</legend><div class="f"><label for="spat">Pattern</label><select id="spat"></select>
 <label for="sbri">Brightness (%)</label><input type="number" id="sbri" min="1" max="100"><label for="sspd" id="sspd_n">Speed</label><input type="number" id="sspd" min="0" max="100"></div>
 <button type="button" id="scopy"></button><p id="scopied" style="margin:8px 0 0"></p></fieldset>
 <div class="row"><button class="go">Save schedule</button><button type="button" id="scancel">Cancel</button><button type="button" id="sdel">Delete</button></div>
@@ -787,9 +788,11 @@ const two=n=>String(n).padStart(2,'0'),ssay=(t,bad)=>{$('smsg').textContent=t;$(
 const zone=()=>sch.place.tz||'Europe/London';
 const clock=u=>new Date(u*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:zone()});
 const dayText=u=>{const f=x=>new Date(x*1000).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:zone()});const d=f(u);return d===f(sch.utc)?'today':d===f(sch.utc+86400)?'tomorrow':d};
-// an off time at or before the on time, both at set times, is the next day
-const overnight=s=>s.end&&s.start.at==='time'&&s.end.at==='time'&&s.end.min<=s.start.min;
-const nextDay=()=>{const a=getWhen('son'),b=getWhen('soff');return overnight({start:a,end:b})};
+// a second time at or before the first, both at set times, is the next day
+const overnight=s=>s.end&&!s.end.date&&s.start.at==='time'&&s.end.at==='time'&&s.end.min<=s.start.min;
+const nextDay=()=>{const a=getWhen('son'),b=getWhen('soff');return a&&overnight({start:a,end:b})};
+const dateText=d=>+d.slice(8)+' '+MONTHS[+d.slice(5,7)-1].slice(0,3)+' '+d.slice(0,4);
+const when2=t=>t.at==='time'?(t.date?dateText(t.date)+' ':'')+'at '+moment(t):(t.date?dateText(t.date)+', ':'')+moment(t);
 function moment(t){if(t.at==='time')return two(Math.floor(t.min/60))+':'+two(t.min%60);const m=Math.abs(t.min);return m?m+' min '+(t.min<0?'before ':'after ')+t.at:t.at}
 function days(d){return d.length===7?'every day':d.join()==='0,1,2,3,4'?'weekdays':d.join()==='5,6'?'weekends':d.map(i=>DAYS[i]).join(', ')}
 const whoName=w=>w==='all'?'All lights':w.startsWith('group:')?(groups.find(g=>'group:'+g.id===w)||{name:'(deleted group)'}).name:nameOf(boards.find(b=>b.id===w)||{id:w});
@@ -807,11 +810,12 @@ function paintS(){
   $('gps').hidden=!(window.isSecureContext&&navigator.geolocation)&&!HELPER;
   $('slist').replaceChildren(...sch.list.map((s,k)=>{
     const d=document.createElement('div'),h=document.createElement('b'),t=document.createElement('p'),r=document.createElement('div');
-    d.className='one'+(s.use?'':' no');h.textContent=s.who.map(whoName).join(', ')+': '+(pats.find(p=>p.key===s.look.pattern)||{}).name;
-    let x=s.end?moment(s.start)+' to '+moment(s.end)+(overnight(s)?' the next day':'')+', '+days(s.days):'On at '+moment(s.start)+', stays on, '+days(s.days);
-    if(s.dates)x+=', '+s.dates.map(d=>+d.slice(3)+' '+MONTHS[+d.slice(0,2)-1].slice(0,3)).join(' to ');
-    const n=s.next;
-    x+='. '+(!s.use?'Switched off.':!covers(s).length?'Does nothing: there are no lights in it.':!n?'Never runs.':n[0]<=sch.utc?(n[1]?'On now, until '+clock(n[1])+'.':'Switched on at '+clock(n[0])+'.'):'Next on '+dayText(n[0])+' at '+clock(n[0])+(n[1]?', off at '+clock(n[1])+(dayText(n[1])!==dayText(n[0])?' '+dayText(n[1]):''):', stays on')+'.');
+    const off=s.first==='off',A=off?'off':'on',B=off?'on':'off';
+    d.className='one'+(s.use?'':' no');h.textContent=s.who.map(whoName).join(', ')+': '+(off&&!s.end?'Off':(pats.find(p=>p.key===s.look.pattern)||{}).name);
+    let x=(off?'Off ':'On ')+when2(s.start)+(s.end?', '+B+' '+when2(s.end)+(overnight(s)?' the next day':''):', stays '+A);
+    if(!s.start.date){x+=', '+days(s.days);if(s.dates)x+=', '+s.dates.map(d=>+d.slice(3)+' '+MONTHS[+d.slice(0,2)-1].slice(0,3)).join(' to ')}
+    const n=s.next,also=(a,b)=>dayText(a)!==dayText(b)?' '+dayText(b):'';
+    x+='. '+(!s.use?'Switched off.':!covers(s).length?'Does nothing: there are no lights in it.':!n?(s.start.date?'Finished.':'Never runs.'):n[0]<=sch.utc?(n[1]?(off?'Off':'On')+' now, until '+clock(n[1])+also(n[0],n[1])+'.':'Switched '+A+' at '+clock(n[0])+'.'):'Next: '+A+' '+dayText(n[0])+' at '+clock(n[0])+(n[1]?', '+B+' at '+clock(n[1])+also(n[0],n[1]):'')+'.');
     t.textContent=x;r.className='row';
     const e=document.createElement('button'),u=document.createElement('button');e.textContent='Edit';e.onclick=()=>openS(k);
     u.textContent=s.use?'Switch off':'Switch on';u.onclick=()=>saveS(sch.list.map((q,i)=>i===k?{...q,use:!q.use}:q),s.use?'Switched off':'Switched on');
@@ -831,9 +835,12 @@ async function saveS(list,done){
   try{sch=await call('/api/schedules',list.map(({next,...s})=>s));closeS();paintS();ssay(done+'.'+clash());setTimeout(()=>refresh().catch(()=>{}),1500)}
   catch(e){ssay(e.told?e.message:'Not saved: cannot reach the lights',true)}
 }
-function setWhen(id,t){if(!t){$(id).value='none';$(id+'_t').value='23:00';$(id+'_m').value=30;return showWhen(id)}const k=WHEN.findIndex(w=>w[0]===t.at&&(t.at==='time'||w[1]===Math.sign(t.min)));$(id).value=k;$(id+'_t').value=t.at==='time'?two(Math.floor(t.min/60))+':'+two(t.min%60):'18:00';$(id+'_m').value=t.at!=='time'&&t.min?Math.abs(t.min):30;showWhen(id)}
-function showWhen(id){const w=WHEN[$(id).value];$(id+'_t').hidden=!w||w[0]!=='time';$(id+'_l').hidden=!w||w[0]==='time'||!w[1];if(id!=='son')$('snext').hidden=!nextDay()}
-function getWhen(id){const w=WHEN[$(id).value];if(!w)return null;if(w[0]==='time'){const[h,m]=$(id+'_t').value.split(':');return{at:'time',min:h*60+ +m}}return{at:w[0],min:w[1]*$(id+'_m').value}}
+function setWhen(id,t){$(id+'_d').value=t&&t.date||'';if(!t){$(id).value='none';$(id+'_t').value='23:00';$(id+'_m').value=30;return showWhen(id)}const k=WHEN.findIndex(w=>w[0]===t.at&&(t.at==='time'||w[1]===Math.sign(t.min)));$(id).value=k;$(id+'_t').value=t.at==='time'?two(Math.floor(t.min/60))+':'+two(t.min%60):'18:00';$(id+'_m').value=t.at!=='time'&&t.min?Math.abs(t.min):30;showWhen(id)}
+function showWhen(id){const w=WHEN[$(id).value],once=$('sonce').checked;$(id+'_t').hidden=!w||w[0]!=='time';$(id+'_l').hidden=!w||w[0]==='time'||!w[1];$(id+'_d').hidden=!w||!once;
+  const off=$('sfirst').value==='off';$('sthen').textContent=off?'Then turn on':'Then turn off';$('soff').querySelector('[value=none]').textContent=off?'Don\u2019t turn on again':'Don\u2019t turn off';
+  $('sshow').hidden=off&&$('soff').value==='none';$('sdaysf').hidden=$('sdatesf').hidden=once;$('snext').hidden=!nextDay()}
+function getWhen(id){const w=WHEN[$(id).value];if(!w)return null;let t;if(w[0]==='time'){const[h,m]=$(id+'_t').value.split(':');t={at:'time',min:h*60+ +m}}else t={at:w[0],min:w[1]*$(id+'_m').value};
+  if($('sonce').checked&&$(id+'_d').value)t.date=$(id+'_d').value;return t}
 // The lights a schedule is for: all, groups, then boards.
 const ticked=()=>[...$('swho').querySelectorAll('input:checked')].map(c=>c.value);
 function paintWho(who){
@@ -870,7 +877,7 @@ function openS(k){
   $('stitle').textContent=now?'Edit schedule':'New schedule';$('sdel').hidden=!now;twice($('sdel'),'Delete',()=>saveS(sch.list.filter((_,i)=>i!==sedit),'Deleted'));
   paintWho(s.who);
   $('sdays').replaceChildren(...DAYS.map((n,i)=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.setAttribute('aria-pressed',s.days.includes(i));b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');return b}));
-  setWhen('son',s.start);setWhen('soff',s.end);
+  $('sfirst').value=s.first||'on';$('sonce').checked=!!s.start.date;setWhen('son',s.start);setWhen('soff',s.end);
   const d=s.dates||['12-01','01-06'];$('sdates').checked=!!s.dates;$('sdbox').hidden=!s.dates;
   $('m1').value=+d[0].slice(0,2);$('d1').value=+d[0].slice(3);$('m2').value=+d[1].slice(0,2);$('d2').value=+d[1].slice(3);
   $('spat').value=s.look.pattern;$('sbri').value=s.look.brightness||60;$('sspd').value=s.look.speed??50;sspeed();
@@ -878,7 +885,9 @@ function openS(k){
   $('sform').hidden=false;$('sadd').hidden=true;$('p-schedules').classList.remove('wide');if(innerWidth<900)$('sform').scrollIntoView({block:'start'});else scrollTo(0,0);
 }
 opts($('son'),WHEN.map((w,i)=>[i,w[2]]));opts($('soff'),[...WHEN.map((w,i)=>[i,w[2]]),['none','Don\u2019t turn off']]);
-for(const i of ['son_t','soff_t'])$(i).oninput=()=>showWhen('soff');
+for(const i of ['son_t','soff_t','son_d','soff_d'])$(i).oninput=()=>showWhen('soff');
+$('sfirst').onchange=()=>showWhen('soff');
+$('sonce').onchange=()=>{const d=new Date(sch.utc*1000).toLocaleDateString('en-CA',{timeZone:zone()});if(!$('son_d').value)$('son_d').value=d;showWhen('son');showWhen('soff')};
 for(const m of ['m1','m2'])opts($(m),MONTHS.map((n,i)=>[i+1,n]));
 for(const w of ['son','soff'])$(w).onchange=()=>{showWhen(w);if($(w).value>0&&sch.place.lat===undefined)ssay('Set your location first, to use sunset or sunrise: it is under Settings, Web server settings',true)};
 $('sdates').onchange=()=>$('sdbox').hidden=!$('sdates').checked;
@@ -892,9 +901,10 @@ $('toplace').onclick=()=>{go('settings','server');$('place').scrollIntoView({blo
 
 $('sform').onsubmit=e=>{
   e.preventDefault();
-  const p=pats.find(p=>p.key===$('spat').value),now=sch.list[sedit]||{use:true};
-  const s={...now,who:ticked(),days:[...$('sdays').children].flatMap((b,i)=>b.getAttribute('aria-pressed')==='true'?[i]:[]),
-    dates:$('sdates').checked?[two($('m1').value)+'-'+two($('d1').value),two($('m2').value)+'-'+two($('d2').value)]:null,start:getWhen('son'),end:getWhen('soff'),
+  const p=pats.find(p=>p.key===$('spat').value),now=sch.list[sedit]||{use:true},once=$('sonce').checked;
+  if(once&&!$('son_d').value)return ssay('Choose the date for the first time',true);
+  const s={...now,first:$('sfirst').value,who:ticked(),days:[...$('sdays').children].flatMap((b,i)=>b.getAttribute('aria-pressed')==='true'?[i]:[]),
+    dates:!once&&$('sdates').checked?[two($('m1').value)+'-'+two($('d1').value),two($('m2').value)+'-'+two($('d2').value)]:null,start:getWhen('son'),end:getWhen('soff'),
     look:{...(p.colours.length?{colours:p.colours}:{}),...(p.size?{size:p.size[0]}:{}),...(p.choices?{choice:p.choices[0][0]}:{}),...(p.pick?{pick:0}:{}),...(p.flash?{flash:false,second:'#000000'}:{}),...slook,pattern:p.key,brightness:+$('sbri').value,speed:+$('sspd').value}};
   saveS(sch.list[sedit]?sch.list.map((q,i)=>i===sedit?s:q):[...sch.list,s],'Saved');
 };

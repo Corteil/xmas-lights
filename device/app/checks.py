@@ -1,18 +1,22 @@
 """Checks on what the web page sends, before the server keeps it."""
-from schedule import AT, MOST, month_day
+from schedule import AT, MOST, full_date, month_day, span
 from state import State
 
 
 def _moment(t, place):
     if not isinstance(t, dict) or t.get("at") not in AT:
-        raise ValueError("a schedule needs an on time")
+        raise ValueError("a schedule needs a time")
     m = t.get("min")
     low, high = (0, 1439) if t["at"] == "time" else (-360, 360)
     if isinstance(m, bool) or not isinstance(m, int) or not low <= m <= high:
         raise ValueError("that time is not possible")
     if t["at"] != "time" and "lat" not in place:
         raise ValueError("set your location first, to use sunset or sunrise")
-    return {"at": t["at"], "min": m}
+    out = {"at": t["at"], "min": m}
+    if t.get("date") is not None:
+        full_date(t["date"])
+        out["date"] = t["date"]
+    return out
 
 
 def check_schedules(new, old, ver, place, boards, groups):
@@ -54,9 +58,18 @@ def check_schedules(new, old, ver, place, boards, groups):
                                      "flash", "second", "choice")
                 if look.get(k) is not None}
         State(None).change(look)        # the same checks as any other change
-        item = {"id": sid, "use": s.get("use") is not False, "who": who,
+        first = s.get("first", "on")
+        if first not in ("on", "off"):
+            raise ValueError("a schedule turns the lights on or off first")
+        item = {"id": sid, "use": s.get("use") is not False, "who": who, "first": first,
                 "days": sorted(set(days)), "dates": dates, "start": _moment(s.get("start"), place),
                 "end": None if s.get("end") is None else _moment(s["end"], place), "look": look}
+        if item["end"] and "date" in item["end"]:
+            if "date" not in item["start"]:
+                raise ValueError("give the first time a date too")
+            on, off = span(item, full_date(item["start"]["date"]), place)
+            if off <= on:
+                raise ValueError("the second time is before the first")
         was = before.get(sid)
         item["rev"] = was["rev"] if was and all(was.get(k) == item[k] for k in item) else ver
         out.append(item)
