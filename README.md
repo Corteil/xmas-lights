@@ -64,6 +64,7 @@ it on the Pi; elsewhere, copy it to a folder on your PATH.
     xmas wifi stars scan
     xmas update install
     xmas log -f
+    xmas top                    live, with keys to control everything
     xmas --help
 
 Add `--json` for use in scripts.

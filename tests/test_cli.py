@@ -112,6 +112,60 @@ class Commands(phase8.Base):
             xmas.sys.stdin, xmas.getpass.getpass = old
 
 
+class Live(Commands):
+    """xmas top, in a pretend terminal, with keys pressed."""
+    test_changes = test_lists = test_wrong = test_password = None
+
+    async def test_keys(self):
+        import fcntl
+        import pty
+        import struct
+        import sys
+        import termios
+        one, seen = self.boards[2].app, []      # Stars 2: second by name, after All lights
+        pid, fd = pty.fork()
+        if not pid:
+            os.environ.update(TERM="xterm-256color", XDG_CONFIG_HOME="/nowhere")
+            os.execv(sys.executable, [sys.executable, "-B", os.path.join(ROOT, "pi", "xmas"), "--server",
+                                      "127.0.0.1:%d" % self.ports[0], "top"])
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+        os.set_blocking(fd, False)
+
+        def read():
+            try:
+                while True:
+                    seen.append(os.read(fd, 9999))
+            except OSError:
+                pass
+            return b"".join(seen)
+        try:
+            await self.until(lambda: b"Stars 2" in read() and b"quit" in read())
+            for keys, test in ((b"\x1b[B ", lambda: not one.state.data["on"]), (b" ", lambda: one.state.data["on"]),
+                               (b"-", lambda: one.state.data["brightness"] % 10 == 0),
+                               (b"p", None), (b"quake\r", lambda: one.state.data["pattern"] == "quake"),
+                               (b"psnow", None), (b"\r", lambda: one.state.data["pattern"] == "snow"),
+                               (b"cblue\r", lambda: one.state.current()["colours"] == ["#0000ff"]),
+                               (b"i", lambda: one.status() == "identify"), (b"\x1b", None), (b"\x1b[99~", None)):
+                os.write(fd, keys)
+                if test:
+                    await self.until(lambda: read() and test())
+                else:
+                    await asyncio.sleep(0.4)
+                read()
+            self.assertEqual([b.app.state.data["pattern"] == "snow" for b in self.boards], [False, False, True])
+            self.assertEqual(os.waitpid(pid, os.WNOHANG)[0], 0)
+            os.write(fd, b"q")
+            ended = []
+            await self.until(lambda: read() and ended or ended.append(os.waitpid(pid, os.WNOHANG)) or ended.pop()[0])
+            pid = 0
+            self.assertNotIn(b"Traceback", read())
+        finally:
+            if pid:
+                os.kill(pid, 9)
+                os.waitpid(pid, 0)
+            os.close(fd)
+
+
 class Names(unittest.TestCase):
     def test_pick(self):
         have = {"Stars": 1, "Stars 2": 2, "Long dots": 3}

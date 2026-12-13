@@ -11,6 +11,7 @@ import http.client
 import json
 import os
 import sys
+import threading
 import time
 
 EXAMPLES = """
@@ -28,6 +29,7 @@ Capitals do not matter, and the start of a name is enough: long = Long dots.
   xmas wifi stars scan
   xmas update install
   xmas log -f
+  xmas top                      live, with keys to control everything
 
 Another server: --server ADDRESS, or set XMAS_SERVER.
 """
@@ -47,6 +49,7 @@ class Wrong(Exception):
 class Server:
     def __init__(self, address):
         self.address = address
+        self.may_ask = True         # for the password, in the terminal
         self.cookie = ""
         try:
             with open(COOKIE) as f:
@@ -90,7 +93,7 @@ class Server:
         return out
 
     def login(self):
-        if not sys.stdin.isatty():
+        if not self.may_ask or not sys.stdin.isatty():
             raise Wrong("The lights have a password: run  xmas login  in a terminal first")
         for _ in range(3):
             word = getpass.getpass("Password for the lights: ")
@@ -239,17 +242,18 @@ def show(s, o):
         return print(json.dumps(b, indent=1))
     if not b["online"]:
         raise Wrong(name_of(b) + " is offline")
-    i, st = b["info"], b["state"]
-    names = {p["key"]: p["name"] for p in s.ask("/api/patterns")}
-    text = showing(b, names)
-    facts = [("Name", name_of(b)), ("ID", b["id"]), ("Role", b["role"]), ("Board", i["board"]),
+    for k, v in facts(b, {p["key"]: p["name"] for p in s.ask("/api/patterns")}):
+        print("%-12s %s" % (k, v[0] if isinstance(v, tuple) else v))
+
+
+def facts(b, names):
+    i, st, text = b["info"], b["state"], showing(b, names)
+    return [("Name", name_of(b)), ("ID", b["id"]), ("Role", b["role"]), ("Board", i["board"]),
              ("Showing", text if isinstance(text, str) else text[0]), ("Colours", " ".join(st["colours"])),
              ("Speed", "%d%%" % st["speed"]), ("LEDs", "%d, %s, %s" % (b["leds"], b["string"], b["order"])),
              ("Power", "%.2f of %.1f A" % (i["ma"] / 1000, b["limit_ma"] / 1000)), ("Address", i["ip"]),
              ("Wi-Fi", i.get("ssid") or "-"), ("Signal", signal(i["signal"])), ("Version", i["version"]),
              ("Running for", how_long(i["uptime"])), ("Free memory", "%d KB" % (i["memory"] // 1024))]
-    for k, v in facts:
-        print("%-12s %s" % (k, v[0] if isinstance(v, tuple) else v))
 
 
 def change(s, words, what, said):
@@ -514,6 +518,489 @@ def login(s, o):
         print("The lights have no password")
 
 
+# -- xmas top
+
+HELP = (
+    ("up down", "choose a line"), ("space", "on or off"), ("left right", "brightness, 10 at a time"),
+    ("[ ]", "speed"), ("p", "pattern"), ("c", "colours"), ("i", "ID: flash its lights"), ("enter", "all about a board"),
+    ("w", "look for Wi-Fi networks"), ("r", "restart a board"), ("u", "update everything"), ("e", "events, or the full log"),
+    ("o", "order: name, signal, power"), ("?", "this help"), ("q", "quit"))
+
+
+KEYS = {a + b: name for a in "[O" for b, name in (
+    ("A", "up"), ("B", "down"), ("C", "right"), ("D", "left"), ("H", "home"), ("F", "end"))}
+KEYS.update({"[1~": "home", "[4~": "end", "[7~": "home", "[8~": "end", "[5~": "page up", "[6~": "page down"})
+
+
+class Live:
+    """What top knows. Two threads keep it fresh and pass changes on, so the
+    screen and the keys never wait for the network."""
+
+    def __init__(self, server):
+        self.s = server
+        self.s.may_ask = False
+        self.all, self.patterns, self.events, self.log = None, {}, [], []
+        self.schedules, self.update, self.heard = [], {}, 0
+        self.note, self.note_at, self.trouble = "", 0, ""
+        self.todo, self.waiting = [], {}        # jobs, and the changes not sent yet
+        self.ready, self.more, self.over = threading.Event(), threading.Event(), False
+        self._after = 0
+
+    def say(self, text):
+        self.note, self.note_at = text, time.time()
+
+    def start(self):
+        for f in (self._look, self._work):
+            threading.Thread(target=f, daemon=True).start()
+
+    def look(self):
+        self.all = self.s.ask("/api/boards", tries=1)
+        self.heard, self.trouble = time.time(), ""
+
+    def _look(self):
+        k = 0
+        while not self.over:
+            try:
+                self.look()
+                if k % 3 == 0:
+                    r = self.s.ask("/api/status", tries=1)
+                    self.events, self.update = r["events"], r.get("update") or {}
+                    self._read_log()
+                if k % 30 == 0:
+                    self.schedules = self.s.ask("/api/schedules", tries=1)["list"]
+                if not self.patterns:
+                    self.patterns = {p["key"]: p for p in self.s.ask("/api/patterns", tries=1)}
+                k += 1
+            except (Wrong, KeyError) as e:
+                self.trouble = str(e)
+            self.more.wait(2)
+            self.more.clear()
+
+    def _read_log(self):
+        try:
+            r = self.s.ask("/api/log?after=%d" % self._after, tries=1)
+            self._after, self.log = r["next"], (self.log + r["lines"])[-1000:]
+        except (Wrong, KeyError):
+            pass                        # only a Raspberry Pi keeps one
+
+    def do(self, job):
+        self.todo.append(job)
+        self.ready.set()
+
+    def change(self, who, what):
+        """Changes wait here while one is being sent, so a held key cannot pile up."""
+        self.waiting.setdefault(who, {}).update(what)
+        self.ready.set()
+
+    def _work(self):
+        while not self.over:
+            self.ready.wait()
+            self.ready.clear()
+            while self.todo or self.waiting:
+                try:
+                    if self.todo:
+                        self.todo.pop(0)()
+                    else:
+                        who = next(iter(self.waiting))
+                        what = self.waiting.pop(who)
+                        missed(self.s.post("/api/boards/%s/state" % who, what), self.all)
+                except (Wrong, KeyError) as e:
+                    self.say(str(e))
+            self.more.set()
+
+    # -- the lines that can be chosen
+
+    def rows(self, order):
+        """[(id, name, boards, is it one board)]"""
+        boards = sorted(self.all["boards"], key={
+            0: lambda b: name_of(b).lower(), 1: lambda b: b["info"]["signal"] or 0 if b["online"] else -999,
+            2: lambda b: -b["info"]["ma"] if b["online"] else 1}[order])
+        by = {b["id"]: b for b in boards}
+        out = [("all", "All lights", boards, False)]
+        out += [("group:%d" % g["id"], g["name"], [by[b] for b in g["boards"] if b in by], False) for g in self.all["groups"]]
+        return out + [(b["id"], name_of(b), [b], True) for b in boards]
+
+    def now(self, who, boards, key):
+        """A setting, with changes not sent yet. For a group, its first board's."""
+        if key in self.waiting.get(who, {}):
+            return self.waiting[who][key]
+        live = [b for b in boards if b["online"]]
+        return live[0]["state"].get(key) if live else None
+
+
+class Top:
+    def __init__(self, screen, live):
+        import curses
+        self.c, self.w, self.live = curses, screen, live
+        self.at, self.order, self.full_log, self.found = 0, 0, False, None
+        curses.curs_set(0)
+        curses.use_default_colors()
+        for k, colour in enumerate((curses.COLOR_RED, curses.COLOR_GREEN, curses.COLOR_YELLOW, curses.COLOR_CYAN), 1):
+            curses.init_pair(k, colour, -1)
+        self.red, self.green, self.yellow, self.cyan = (curses.color_pair(k) for k in (1, 2, 3, 4))
+        self.dim, self.bold = curses.A_DIM, curses.A_BOLD
+        self.swatches = {}
+
+    def put(self, y, x, text, style=0):
+        """Never outside the window, whatever its size."""
+        high, wide = self.w.getmaxyx()
+        if 0 <= y < high and x < wide - 1:
+            try:
+                self.w.addnstr(y, x, text, wide - 1 - x, style)
+            except self.c.error:
+                pass
+        return x + len(text)
+
+    def swatch(self, colour):
+        """The nearest of the terminal's 256 colours."""
+        if self.c.COLORS < 256:
+            return 0
+        if colour not in self.swatches and len(self.swatches) < 200:
+            r, g, b = (int(colour[k:k + 2], 16) for k in (1, 3, 5))
+            number = 16 + 36 * round(r / 51) + 6 * round(g / 51) + round(b / 51)
+            pair = 10 + len(self.swatches)
+            self.c.init_pair(pair, number, -1)
+            self.swatches[colour] = pair
+        return self.c.color_pair(self.swatches.get(colour, 0))
+
+    def bar(self, y, x, value, wide=10):
+        n = max(1 if value else 0, round(value * wide / 100))
+        self.put(y, x, "█" * n, self.yellow if value > 5 else self.red)
+        self.put(y, x + n, "░" * (wide - n), self.dim)
+        return self.put(y, x + wide, "%4d%%" % value)
+
+    # -- the main picture
+
+    def draw(self, box=False):
+        """With a box to come, nothing is shown yet: or the screen would flash."""
+        L, w = self.live, self.w
+        high, wide = w.getmaxyx()
+        w.erase()
+        rows = L.rows(self.order)
+        self.at = max(0, min(self.at, len(rows) - 1))
+        boards = L.all["boards"]
+        on = [b for b in boards if b["online"]]
+        amps = sum(b["info"]["ma"] for b in on) / 1000
+        x = self.put(0, 1, "X-mass Lights", self.bold | self.yellow)
+        x = self.put(0, x + 2, "%d of %d online" % (len(on), len(boards)), self.green if len(on) == len(boards) else self.red)
+        x = self.put(0, x + 2, "%.1f A" % amps)
+        soon = sorted((r["next"][0], r) for r in L.schedules if r["use"] and r.get("next"))
+        if soon:
+            p = soon[0][1]["look"]["pattern"]
+            now = soon[0][0] <= time.time()
+            x = self.put(0, x + 2, "%s %s" % (L.patterns.get(p, {}).get("name", p), "is on" if now else "at " + when(soon[0][0])), self.cyan)
+        if L.update.get("new"):
+            x = self.put(0, x + 2, "version %s: press u" % L.update["new"], self.green)
+        if L.trouble or time.time() - L.heard > 12:
+            self.put(0, x + 2, "no answer for %d s" % (time.time() - L.heard), self.red | self.bold)
+        else:
+            self.put(0, max(x + 2, wide - 10), time.strftime("%H:%M:%S"), self.dim)
+        n = max(12, min(20, max(len(r[1]) for r in rows) + 2))
+        slim = wide < n + 90        # an ordinary window of 80
+        long = 5 if slim else 10    # of the bars
+        cols = [1]
+        for gap in (n + 1, 15 if slim else 16, long + 7, 6 if slim else 9, 10 if slim else 12, 8 if slim else 10, 7 if slim else 9):
+            cols.append(cols[-1] + gap)
+        for c, h in zip(cols, ("Name", "Pattern", "Bright" if slim else "Brightness", "Colrs" if slim else "Colours", "Signal", "Up", "Power", "Version")):
+            self.put(2, c, h, self.dim)
+        room = max(3, high - 11)
+        first = max(0, min(self.at - room // 2, len(rows) - room))
+        y = 3
+        for k, (who, name, has, one) in enumerate(rows[first:first + room], first):
+            mine = k == self.at
+            if mine:
+                self.put(y, 0, ">" + name.ljust(n)[:n], self.bold | self.c.A_REVERSE)
+            else:
+                self.put(y, cols[0], name[:n], 0 if one else self.cyan)
+            live = [b for b in has if b["online"]]
+            if not live:
+                self.put(y, cols[1], "offline" if has else "empty", self.red)
+                y += 1
+                continue
+            lit = [b for b in live if b["state"]["on"]]
+            is_on = L.waiting.get(who, {}).get("on", bool(lit))
+            keys = {b["state"]["pattern"] for b in lit}
+            key = L.waiting.get(who, {}).get("pattern") or (keys.pop() if len(keys) == 1 else None)
+            text = "Off" if not is_on else L.patterns.get(key, {}).get("name", key) if key else "Different ones"
+            if not one and 0 < len(lit) < len(live):
+                text = "%d of %d on" % (len(lit), len(live))
+            self.put(y, cols[1], text[:14 if slim else 15], 0 if is_on else self.dim)
+            levels = {b["state"]["brightness"] for b in live}
+            if len(levels) == 1 or "brightness" in L.waiting.get(who, {}):
+                self.bar(y, cols[2], L.now(who, live, "brightness"), long)
+            else:
+                self.put(y, cols[2], "%d to %d%%" % (min(levels), max(levels)))
+            if one:
+                i = live[0]["info"]
+                x = cols[3]
+                for colour in live[0]["state"]["colours"][:5 if slim else 8]:
+                    x = self.put(y, x, "●", self.swatch(colour) if is_on else self.dim)
+                s = i["signal"]
+                if s is None:
+                    self.put(y, cols[4], "cable")
+                else:
+                    good = 0 if s < -75 else 1 if s < -60 else 2
+                    self.put(y, cols[4], ("Poor", "Good", "Excellent")[good], (self.red, 0, self.green)[good])
+                up = i["uptime"]
+                self.put(y, cols[5], how_long(up).replace(" min", "m").replace(" h", "h").replace(" days", "d"), self.yellow if up < 120 else 0)
+                self.put(y, cols[7], i["version"] + (" server" if who == L.all["me"] else ""), 0 if i["version"] == self.mine() else self.yellow)
+            self.put(y, cols[6], "%.2f A" % (sum(b["info"]["ma"] for b in live) / 1000))
+            y += 1
+        y += 1
+        left = high - 2 - y
+        if left > 1:
+            title = "Full log" if self.full_log else "What happened"
+            if self.full_log and not L.log:
+                title = "Only a Raspberry Pi server keeps a full log"
+            self.put(y, 1, title + "  (e: %s)" % ("what happened" if self.full_log else "the full log"), self.dim)
+            lines = L.log[-(left - 1):] if self.full_log else [
+                when(t, "%H:%M:%S  ") + text for t, text in reversed(L.events[:left - 1])]
+            for k, line in enumerate(lines):
+                bad = any(word in line for word in ("stopped", "went back", "Not joined", "error"))
+                self.put(y + 1 + k, 1, line[11:] if self.full_log else line, self.red if bad else 0)
+        if L.note and time.time() - L.note_at < 8:
+            self.put(high - 1, 1, L.note, self.bold | self.yellow)
+        else:
+            x = 1
+            for key, what in (("space", "on/off"), ("←→", "brightness"), ("p", "pattern"), ("c", "colours"), ("[ ]", "speed"),
+                              ("i", "ID"), ("enter", "details"), ("?", "more"), ("q", "quit")):
+                if slim and key in ("[ ]", "enter"):
+                    continue
+                x = self.put(high - 1, self.put(high - 1, x, key, self.bold) + 1, what, self.dim) + 2
+        if not box:
+            w.refresh()
+        return rows
+
+    def mine(self):
+        return next((b["info"]["version"] for b in self.live.all["boards"] if b["id"] == self.live.all["me"]), "")
+
+    # -- boxes over it
+
+    def box(self, title, lines, foot="", styles=None):
+        high, wide = self.w.getmaxyx()
+        h = min(len(lines) + 2, high)
+        n = min(max([len(title) + 4, len(foot) + 4] + [len(x) + 4 for x in lines]), wide)
+        y, x = max(0, (high - h) // 2), max(0, (wide - n) // 2)
+        for k in range(h):
+            text = lines[k - 1] if 0 < k < h - 1 else ""
+            edge = "─" * (n - 2)
+            self.put(y + k, x, "┌%s┐" % edge if not k else "└%s┘" % edge if k == h - 1 else "│ %s │" % text.ljust(n - 4)[:n - 4])
+            if styles and 0 < k < h - 1 and styles.get(k - 1):
+                self.put(y + k, x + 2, text.ljust(n - 4)[:n - 4], styles[k - 1])
+        self.put(y, x + 2, " %s " % title, self.bold)
+        if foot:
+            self.put(y + h - 1, x + 2, " %s " % foot, self.dim)
+        self.w.refresh()
+
+    def key(self):
+        """A key as text, or "" after a moment without one."""
+        try:
+            k = self.w.get_wch()
+        except self.c.error:
+            return ""
+        if k == "\x1b":
+            # Esc, or the start of a key this terminal's description does not have
+            rest = ""
+            self.w.timeout(20)
+            try:
+                while len(rest) < 8:
+                    more = self.w.get_wch()
+                    rest += more if isinstance(more, str) else ""
+                    if rest[-1:].isalpha() and rest != "O" or rest[-1:] == "~":
+                        break
+            except self.c.error:
+                pass
+            self.w.timeout(300)
+            return KEYS.get(rest, "other") if rest else "esc"
+        if isinstance(k, str):
+            return {"\n": "enter", "\r": "enter", "\x7f": "back", "\b": "back", " ": "space"}.get(k, k)
+        c = self.c
+        return {c.KEY_UP: "up", c.KEY_DOWN: "down", c.KEY_LEFT: "left", c.KEY_RIGHT: "right", c.KEY_ENTER: "enter",
+                c.KEY_BACKSPACE: "back", c.KEY_PPAGE: "page up", c.KEY_NPAGE: "page down", c.KEY_HOME: "home",
+                c.KEY_END: "end"}.get(k, "other")
+
+    def hold(self, title, lines, foot="any key"):
+        """lines can be a function, for things that change."""
+        while True:
+            self.draw(True)
+            self.box(title, lines() if callable(lines) else lines, foot)
+            if self.key():
+                return
+
+    def sure(self, question):
+        self.draw(True)
+        self.box("Are you sure?", [question], "y: yes   any other key: no")
+        while True:
+            k = self.key()
+            if k:
+                return k in "yY"
+
+    def choose(self, title, names):
+        """Pick from a list. Typing narrows it."""
+        typed, at = "", 0
+        while True:
+            some = [n for n in names if plain(typed) in plain(n)]
+            at = max(0, min(at, len(some) - 1))
+            room = max(1, self.w.getmaxyx()[0] - 4)
+            first = max(0, min(at - room // 2, len(some) - room))
+            self.draw(True)
+            self.box(title + (": " + typed if typed else ""), [n.ljust(24) for n in some[first:first + room]] or ["nothing like that"],
+                     "enter: choose   type to search   esc", {at - first: self.c.A_REVERSE} if some else None)
+            k = self.key()
+            if k == "esc":
+                return None
+            if k == "enter" and some:
+                return some[at]
+            if k in ("up", "down", "page up", "page down"):
+                at += {"up": -1, "down": 1, "page up": -10, "page down": 10}[k]
+            elif k == "back":
+                typed = typed[:-1]
+            elif k == "space" or len(k) == 1 and k.isprintable():
+                typed, at = typed + (" " if k == "space" else k), 0
+
+    def type(self, title, hint):
+        text = ""
+        while True:
+            self.draw(True)
+            self.box(title, [(text + "_").ljust(44), "", hint], "enter: use it   esc")
+            k = self.key()
+            if k in ("esc", "enter"):
+                return text if k == "enter" else None
+            if k == "back":
+                text = text[:-1]
+            elif k == "space" or len(k) == 1 and k.isprintable():
+                text += " " if k == "space" else k
+
+    # -- what the keys do
+
+    def details(self, who):
+        b = next(b for b in self.live.all["boards"] if b["id"] == who)
+        if not b["online"]:
+            return ["It is offline"]
+        return ["%-12s %s" % (k, v[0] if isinstance(v, tuple) else v)
+                for k, v in facts(b, {k: p["name"] for k, p in self.live.patterns.items()})]
+
+    def scan(self, who, name):
+        L, path = self.live, "/api/boards/%s/wifi" % who
+        found = {"lines": ["Looking..."]}
+
+        def go():
+            try:
+                L.s.post(path, {"do": "scan"})
+                for _ in range(15):
+                    time.sleep(1.5)
+                    w = L.s.ask(path, {"do": "look"}, 2)["wifi"]
+                    if not w["scanning"]:
+                        found["lines"] = ["%-24s %s" % (n[:24], (lambda t: t[0] if isinstance(t, tuple) else t)(signal(v))
+                                                        + ("  on it now" if n == w["ssid"] else "")) for n, v, _ in w["found"]]
+                        found["lines"] += ["", "To change it: xmas wifi %s join --ssid NAME" % name.lower()]
+                        return
+                raise Wrong("No answer")
+            except (Wrong, KeyError) as e:
+                found["lines"] = [str(e)]
+        L.do(go)
+        self.hold("Wi-Fi near " + name, lambda: found["lines"])
+
+    def press(self, k, rows):
+        """False to end."""
+        L = self.live
+        who, name, has, one = rows[self.at]
+        live = [b for b in has if b["online"]]
+        if k in ("q", "Q"):
+            return False
+        if k in ("up", "down", "k", "j", "page up", "page down", "home", "end"):
+            self.at += {"up": -1, "k": -1, "down": 1, "j": 1, "page up": -10, "page down": 10, "home": -999, "end": 999}[k]
+            self.at = max(0, min(self.at, len(rows) - 1))
+        elif k == "?":
+            self.hold("Keys", ["%-11s %s" % row for row in HELP])
+        elif k == "e":
+            self.full_log = not self.full_log
+        elif k == "o":
+            self.order = (self.order + 1) % 3
+            L.say("In order of " + ("name", "signal, the poorest first", "power, the most first")[self.order])
+        elif k == "u":
+            behind = L.update.get("behind") or []
+            if not behind:
+                L.say("Everything is up to date")
+            elif self.sure("Update %s?" % ", ".join(behind)):
+                L.do(lambda: (L.s.post("/api/updates", {"do": "install"}), L.say("Updating: see below")))
+        elif k == "enter" and one:
+            self.hold(name, lambda: self.details(who))
+        elif k in ("space", "left", "right", "-", "+", "=", "[", "]", "p", "c", "i", "w", "r"):
+            if not live:
+                L.say(name + " is offline")
+            elif k == "space":
+                on_now = L.waiting.get(who, {}).get("on", any(b["state"]["on"] for b in live))
+                self.keep(who, has, on=not on_now)
+            elif k in ("left", "right", "-", "+", "="):
+                v = L.now(who, live, "brightness")
+                v = (v // 10 + 1) * 10 if k in ("right", "+", "=") else (v - 1) // 10 * 10
+                self.keep(who, has, brightness=max(1, min(100, v)))
+            elif k in "[]":
+                v = max(0, min(100, L.now(who, live, "speed") + (10 if k == "]" else -10)))
+                self.keep(who, has, speed=v)
+                L.say("%s: speed %d%%" % (name, v))
+            elif k == "p":
+                names = {p["name"]: key for key, p in L.patterns.items()}
+                got = self.choose("Pattern for " + name, list(names))
+                if got:
+                    self.keep(who, has, pattern=names[got], on=True)
+            elif k == "c":
+                got = self.type("Colours for " + name, "like red,gold,#00ff88")
+                if got:
+                    try:
+                        L.change(who, {"colours": [hexed(c) for c in got.split(",") if c.strip()]})
+                    except Wrong as e:
+                        L.say(str(e))
+            elif k == "i":
+                L.do(lambda: L.s.post("/api/boards/%s/identify" % who, {}))
+                L.say(name + ": flashing")
+            elif not one:
+                L.say("Choose one board for that")
+            elif k == "w":
+                self.scan(who, name)
+            elif self.sure("Restart %s?" % name):
+                L.do(lambda: L.s.post("/api/boards/%s/restart" % who, {}))
+                L.say(name + " is restarting")
+        return True
+
+    def keep(self, who, has, **what):
+        """Show it at once, before the board has said so."""
+        for b in has:
+            if b["online"]:
+                b["state"].update(what)
+        self.live.change(who, what)
+
+    def run(self):
+        self.w.timeout(300)
+        going = True
+        while going:
+            rows = self.draw()
+            k = self.key()
+            if k:
+                going = self.press(k, rows)
+
+
+def top(s, o):
+    if not sys.stdout.isatty() or not sys.stdin.isatty():
+        raise Wrong("This needs a terminal. For a list: xmas status")
+    try:
+        import curses
+    except ImportError:
+        raise Wrong("This computer's Python cannot do this. For a list: xmas status")
+    s.find()                            # and the password, if there is one
+    live = Live(s)
+    live.look()
+    live.start()
+    import locale
+    locale.setlocale(locale.LC_ALL, "")
+    os.environ.setdefault("ESCDELAY", "25")
+    try:
+        curses.wrapper(lambda w: Top(w, live).run())
+    finally:
+        live.over = True
+
+
 def percent(low):
     def check(text):
         n = int(text.rstrip("%"))
@@ -539,6 +1026,7 @@ def options():
     lights = (("lights",), {"nargs": "*", "metavar": "LIGHTS"})
     one = (("board",), {"nargs": "+", "metavar": "BOARD"})
     add("status", status, "all the boards")
+    add("top", top, "live, with keys to control everything")
     add("show", show, "all about one board", one)
     add("on", on, "switch on", lights)
     add("off", off, "switch off", lights)

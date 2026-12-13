@@ -145,6 +145,22 @@ class Net:
             except OSError:
                 pass
 
+    async def check_name(self):
+        """Is the name really given out? If the Wi-Fi has only just come back, the
+        program above can run for ever without doing so."""
+        told = self._told
+        if not told:
+            return
+        try:
+            r = await asyncio.to_thread(subprocess.run, ["avahi-resolve", "-4", "-n", told[0] + ".local"],
+                                        capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            return
+        if told == self._told and told[1] not in r.stdout.split():
+            print("the name", told[0], "was not given out: trying again", flush=True)
+            self.close()
+            self._told = None
+
     def close(self):
         if self._name and self._name.poll() is None:
             self._name.terminate()
@@ -157,6 +173,8 @@ class Net:
             self.look()
             if k % 5 == 0:
                 self.publish()
+            if k % 30 == 14:
+                await self.check_name()
             k += 1
             await asyncio.sleep(2)
 

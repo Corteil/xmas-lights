@@ -193,5 +193,46 @@ class Pi(unittest.TestCase):
         self.assertEqual((u["slot"], u["trial"], u["failed"]), ("a", False, True))
 
 
+class Name(unittest.IsolatedAsyncioTestCase):
+    """The helper that gives out xmas-lights.local can run without doing so."""
+
+    async def test_checked(self):
+        sys.path.append(os.path.join(ROOT, "pi"))
+        import host
+        import types
+        answers, started = ["", "xmas-lights.local\t10.0.0.1\n"], []
+
+        class Helper:
+            def __init__(self, command, **k):
+                started.append(command)
+
+            def poll(self):
+                return None
+
+            def terminate(self):
+                pass
+
+            def wait(self):
+                pass
+        n = host.Net("xmas-lights")
+        n.ip = "10.0.0.1"
+        old = host.subprocess
+        host.subprocess = types.SimpleNamespace(
+            Popen=Helper, DEVNULL=None, SubprocessError=subprocess.SubprocessError,
+            run=lambda *a, **k: types.SimpleNamespace(stdout=answers.pop(0)))
+        try:
+            for _ in range(3):
+                n.publish()
+            self.assertEqual(len(started), 1)
+            await n.check_name()            # it is not there
+            n.publish()
+            self.assertEqual(len(started), 2)
+            await n.check_name()            # now it is
+            n.publish()
+            self.assertEqual(len(started), 2)
+        finally:
+            host.subprocess = old
+
+
 if __name__ == "__main__":
     unittest.main()
