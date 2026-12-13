@@ -42,7 +42,7 @@ if not board.small():
     import server
     loading()
 
-VERSION = "0.9.15"
+VERSION = "0.9.16"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000
@@ -316,6 +316,8 @@ async def main():
     if app.full:
         import timesync
         asyncio.create_task(timesync.run(app))
+        import cheer
+        asyncio.create_task(cheer.run(app))
         asyncio.create_task(app.hue.run(hue.open_socket))
     listening = await web.start(app, HERE + "/www")
     asyncio.create_task(app.updater.run(lambda: app.net.status == "online"))

@@ -29,7 +29,7 @@ To add a pattern, add a file and put its name in ORDER.
 ORDER = (
     "warm_white", "solid", "breathe", "rainbow", "candy_cane", "tree",
     "red_green", "twinkle", "snow", "candle", "fire", "comet", "chase",
-    "icicles", "aurora", "party",
+    "icicles", "aurora", "party", "cheerlights",
     "halloween", "pumpkin", "eyes", "ghosts", "brew", "lightning", "quake",
 )
 

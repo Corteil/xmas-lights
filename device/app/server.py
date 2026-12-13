@@ -5,12 +5,14 @@ so it does not have this file, nor the others in board.SERVER_FILES.
 import asyncio
 
 import fleet
+import patterns
 import schedule
 import wifi
 import when
 from checks import check_groups, check_place, check_schedules, check_settings
 from link import EVERYONE
 from shared import SECRET, SETTINGS
+from state import hexed
 
 LOOK = ("pattern", "colours", "size", "pick", "flash", "second", "choice")
 # After a schedule event the server checks each board is showing it, and puts it
@@ -48,7 +50,8 @@ class Server(fleet.Fleet):
         else:
             self.boards[who] = [address, self.now, report, asyncio.Lock()]
         self.link.send(address, {"t": "time", "id": self.app.id, "sent": m["sent"],
-                                 "clock": self.app.clock(), "utc": self.app.utc()})
+                                 "clock": self.app.clock(), "utc": self.app.utc(),
+                                 "cheer": hexed(patterns.load("cheerlights").colour())})
         theirs = m["lists"]
         mine = self.shared.versions()
         if all(theirs.get(k, 0) <= mine[k] for k in mine):
@@ -397,7 +400,8 @@ class Server(fleet.Fleet):
         w["asking"] = False
 
     def _call(self):
-        return {"t": "server", "id": self.app.id, "term": self.term, "ip": self.app.ip()}
+        return {"t": "server", "id": self.app.id, "term": self.term, "ip": self.app.ip(),
+                "cheer": hexed(patterns.load("cheerlights").colour())}
 
     def tick(self):
         if not self.is_server():

@@ -18,6 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tests", "shim"))
 import pretend  # noqa: E402
 import api  # noqa: E402
+import cheer  # noqa: E402
 import web  # noqa: E402
 
 NAMES = ("Window", "Tree", "Stairs", "Porch", "Fireplace", "Hall", "Landing")
@@ -50,6 +51,7 @@ async def main(o):
         app = b.start()
         app.utc = lambda: int(begin + (time.time() - real) * o.fast)
         b.tasks.append(asyncio.create_task(app.schedules()))
+        b.tasks.append(asyncio.create_task(cheer.run(app)))     # the real CheerLights feed
         boards.append(b)
     handle = api.handle
 

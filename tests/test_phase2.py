@@ -176,7 +176,7 @@ class Http(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(page.rstrip().endswith(b"</html>"))
         pats = json.loads(self.call("/api/patterns")[1])
-        self.assertEqual(len(pats), 23)
+        self.assertEqual(len(pats), 24)
         self.assertEqual([p["key"] for p in pats if "size" in p], ["rainbow"])
         self.assertEqual(json.loads(self.call("/api/report")[1])["id"], "plasma-000001")
 

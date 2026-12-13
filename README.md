@@ -59,6 +59,11 @@ After each event the server checks every board is showing it; one that missed
 it (a Wi-Fi drop, say) is put right within a minute, unless its lights were
 changed by hand since. The Status tab notes it.
 
+The **CheerLights** pattern shows the colour people around the world have chosen
+by posting #cheerlights and a colour (cheerlights.com). While a board shows it,
+the server reads the colour every 30 seconds and passes it to the boards; a
+change fades in over two seconds.
+
 The password is off until you switch it on. With it on, Echos must be found again
 within 5 minutes ("Alexa, discover devices"); later, press "Let an Echo join"
 first. The page is not encrypted, so do not reuse a password that matters. If it

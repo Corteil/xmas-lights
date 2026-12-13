@@ -40,7 +40,7 @@ class Patterns(unittest.TestCase):
         files = {f[:-3] for f in os.listdir(os.path.join(ROOT, "device/app/patterns"))
                  if f.endswith(".py") and f != "__init__.py"}
         self.assertEqual(files, set(patterns.ORDER))
-        self.assertEqual(len(patterns.ORDER), 23)
+        self.assertEqual(len(patterns.ORDER), 24)
 
     def test_all_lengths_and_times(self):
         # bytearray refuses anything outside 0-255, so overflow fails here
@@ -71,7 +71,7 @@ class Patterns(unittest.TestCase):
         for key in patterns.ORDER:
             frames = {frame(key, 66, t) for t in range(0, 12000, 100)}
             self.assertTrue(any(any(f) for f in frames), key)
-            if key in ("solid", "warm_white"):
+            if key in ("solid", "warm_white", "cheerlights"):
                 self.assertEqual(len(frames), 1)
             else:
                 # these two step between a few fixed frames
@@ -81,7 +81,7 @@ class Patterns(unittest.TestCase):
     def test_speed_is_explained(self):
         for key in patterns.ORDER:
             m = patterns.load(key)
-            if key in ("warm_white", "quake"):
+            if key in ("warm_white", "quake", "cheerlights"):
                 self.assertFalse(hasattr(m, "SPEED"))
                 continue
             name, ms = m.SPEED

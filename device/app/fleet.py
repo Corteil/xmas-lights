@@ -10,6 +10,8 @@ import asyncio
 import json
 
 from link import EVERYONE, Link
+import patterns
+from state import rgb
 from shared import SETTINGS, Shared
 
 WHY = {"power": " (power came on)", "froze": ": it had stopped working", "error": " after an error",
@@ -69,6 +71,7 @@ class Fleet:
             self._heard_server(m, address)
         elif kind == "time" and self.server and m["id"] == self.server["id"]:
             self.server["seen"] = self.now
+            self._cheer(m)
             self._set_clock(m["sent"], m["clock"])
             if m.get("utc"):
                 self.app.set_utc(m["utc"], 1)
@@ -94,6 +97,7 @@ class Fleet:
             self.app.set_role("client", term)
         self.term = max(self.term, term)
         self.server = {"id": who, "address": address, "seen": self.now, "ip": m.get("ip")}
+        self._cheer(m)
         if address != self._last:
             # so a board that misses the server's calls can still find it
             self._last = address
@@ -102,6 +106,14 @@ class Fleet:
                     json.dump(list(address), f)
             except OSError:
                 pass
+
+    @staticmethod
+    def _cheer(m):
+        """The CheerLights colour, from the server."""
+        try:
+            patterns.load("cheerlights").take(rgb(m["cheer"]))
+        except (KeyError, ValueError):
+            pass
 
     def _set_clock(self, sent, clock):
         """The quickest of the last few answers gives the best time."""

@@ -228,6 +228,7 @@ async def main(root, slot, key, port=80, ssdp=True):
     import fleet
     import hue
     import link
+    import cheer
     import patterns
     import web
     web.KEEP = 40                   # a Pi has no shortage of connections
@@ -258,7 +259,7 @@ async def main(root, slot, key, port=80, ssdp=True):
         patterns.load(name)
     await web.start(app, root + "/app_" + slot + "/www", port)
     jobs = [listen, releases, app.lights(wdt.feed), app.net.run(), app.fleet.run(), app.schedules(), clock(app),
-            app.updater.run(lambda: app.net.status == "online")]
+            app.updater.run(lambda: app.net.status == "online"), cheer.run(app)]
     if ssdp:
         jobs.append(app.hue.run(hue.open_socket))
     wdt.say("READY=1")

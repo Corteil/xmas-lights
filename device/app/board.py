@@ -27,7 +27,7 @@ def board_id():
 
 # The Stick's memory and speed are only enough for a client. It is not sent
 # these, and the app does not load them there.
-SERVER_FILES = ("server.py", "checks.py", "answers.py", "api.py", "auth.py", "hue.py", "alexa.py", "events.py",
+SERVER_FILES = ("server.py", "checks.py", "answers.py", "api.py", "auth.py", "hue.py", "alexa.py", "events.py", "cheer.py",
                 "timesync.py", "www/index.html.gz")
 
 
