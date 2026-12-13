@@ -363,7 +363,7 @@ function drawInfo(b){
   $('wnow').textContent=b.info.ssid?'On '+b.info.ssid+'. Signal: '+air(b.info.signal):b.info.signal==null?'On a cable.':'Signal: '+air(b.info.signal);
   const i=b.info;pairs($('info'),facts(b));
   $('findr').max=$('leds').max=i.most_leds;
-  $('promote').hidden=b.role==='server'&&isServer;
+  $('promote').hidden=b.role==='server'&&isServer||tiny(b);
 }
 function choose(to){if(!$('fbox').hidden)stop();if(testing!==null)test(null);sel=to;queue=null;note('');say('');before='';address();show(true)}
 const newGroup=()=>{go('groups');$('gadd').click()};
@@ -518,9 +518,12 @@ function wrong(b){
   if((i.why==='froze'||i.why==='error')&&i.uptime<86400)out.push([7,(i.why==='froze'?'stopped working and restarted itself ':'restarted after an error ')+span(i.uptime)+' ago']);
   if(i.failed)out.push([6,'went back to its old version: the last update did not work']);
   if(i.signal!=null&&i.signal<-75)out.push([5,'has a poor Wi-Fi signal ('+i.signal+' dBm)']);
+  if(b.state&&b.state.on&&b.state.brightness<=5)out.push([4,'is turned down to '+b.state.brightness+'% brightness']);
   if(i.version!==mine()&&!i.trial)out.push([3,'has version '+i.version+', not '+mine()]);
   return out;
 }
+// A Plasma Stick is too small to be the server.
+const tiny=b=>/2040/.test(b.info&&b.info.board);
 // dBm in words. Below -75 messages start to get lost.
 const air=s=>s==null?'Cable':(s>=-60?'Excellent':s>=-75?'Good':'Poor')+' ('+s+' dBm)';
 function drawBadge(){const n=boards.filter(b=>wrong(b).length).length+(stat.update&&stat.update.new?1:0),t=$('tab-status');t.textContent='Status';if(n){const i=document.createElement('i');i.textContent=n;t.append(i)}t.setAttribute('aria-label','Status'+(n?', '+n+(n>1?' boards need':' board needs')+' a look':''))}
@@ -637,7 +640,7 @@ const tell=(id,t,bad)=>{$(id).textContent=t;$(id).className=bad?'bad':''};
 async function loadServer(){try{conf=await call('/api/settings');drawServer(true);await loadS();stat=await call('/api/status');drawServer()}catch(e){}}
 function drawServer(fresh){
   if(fresh){
-    opts($('which'),online().map(b=>[b.id,nameOf(b)]));$('which').value=me;$('wmove').hidden=true;
+    opts($('which'),online().filter(b=>!tiny(b)).map(b=>[b.id,nameOf(b)]));$('which').value=me;$('wmove').hidden=true;
     $('host').value=conf.host;$('aon').checked=conf.alexa;$('aname').value=conf.alexa_name;$('apat').checked=conf.alexa_patterns;$('abox').hidden=!conf.alexa;
     pform('');for(const i of ['hmsg','amsg','wmsg'])tell(i,'');
   }

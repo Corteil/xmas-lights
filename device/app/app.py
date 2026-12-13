@@ -13,17 +13,11 @@ except ImportError:             # not a board
     def loading():
         pass
 
-import auth
-loading()
 import board
-loading()
-import events
 loading()
 import fleet
 loading()
 import fx
-loading()
-import hue
 loading()
 import leds
 loading()
@@ -37,8 +31,18 @@ import update
 loading()
 import web
 loading()
+if not board.small():
+    import answers
+    loading()
+    import auth
+    import events
+    loading()
+    import hue
+    loading()
+    import server
+    loading()
 
-VERSION = "0.9.6"
+VERSION = "0.9.8"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000
@@ -46,11 +50,24 @@ IDENTIFY_FOR = 4000
 HERE = __file__.rsplit("/", 1)[0]
 
 
+class Nothing:
+    """In place of the list of events: only the server's is ever seen."""
+
+    def add(self, text):
+        pass
+
+    def tick(self):
+        pass
+
+
 class App:
     def __init__(self, sock, root="", ident=None, key=""):
         self.root = root
         self.id = ident or board.board_id()
         self.cfg = board.load(root + board.CONFIG)
+        self.full = None if board.small() else answers.answer       # can it be the server?
+        if not self.full:
+            self.cfg["role"] = "client"
         self.state = state.State(root + "/state.json")
         self.leds = leds.Leds(self.cfg["leds"], self.cfg["order"],
                               self.cfg["kind"], self.cfg["limit_ma"])
@@ -68,12 +85,13 @@ class App:
         self._test = None           # 0 red, 1 green, 2 blue
         self._test_until = 0
         self._identify_until = 0
-        self.fleet = fleet.Fleet(self, sock, root)
-        self.alexa = None           # the link, if this board has the keys for one
-        self.events = events.Events(self)
-        self.auth = auth.Auth(self)
+        self.fleet = (server.Server if self.full else fleet.Fleet)(self, sock, root)
+        self.events = events.Events(self) if self.full else Nothing()
         self.why = ""               # for the last start: see board.read_why
-        self.hue = hue.Hue(self)    # or Alexa on the same network, with no account
+        if self.full:
+            self.auth = auth.Auth(self)
+            self.alexa = None           # the link, if this board has the keys for one
+            self.hue = hue.Hue(self)    # or Alexa on the same network, with no account
         self._utc = None            # (seconds since 1970, our ms then, how good)
         self.updater = update.Updater(self, key, root)
         self.runner = schedule.Runner(self, root + "/running.json")
@@ -277,7 +295,6 @@ async def main():
     wdt.feed()
     import secrets
     import status
-    import timesync
     wdt.feed()
     app = App(link.open_socket(), key=getattr(secrets, "UPDATE_KEY", ""))
     app.updater.reset = machine.reset
@@ -296,16 +313,19 @@ async def main():
         await asyncio.sleep_ms(30)
     asyncio.create_task(app.fleet.run())
     asyncio.create_task(app.schedules())
-    asyncio.create_task(timesync.run(app))
-    asyncio.create_task(app.hue.run(hue.open_socket))
-    server = await web.start(app, HERE + "/www")
+    if app.full:
+        import timesync
+        asyncio.create_task(timesync.run(app))
+        asyncio.create_task(app.hue.run(hue.open_socket))
+    listening = await web.start(app, HERE + "/www")
     asyncio.create_task(app.updater.run(lambda: app.net.status == "online"))
-    try:
-        os.stat("/alexa.json")
-        import alexa
-        asyncio.create_task(alexa.run(app))
-    except OSError:
-        pass                        # not set up on this board
+    if app.full:
+        try:
+            os.stat("/alexa.json")
+            import alexa
+            asyncio.create_task(alexa.run(app))
+        except OSError:
+            pass                    # not set up on this board
     while True:
         gc.collect()
         await asyncio.sleep(10)

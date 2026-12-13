@@ -51,6 +51,28 @@ within 5 minutes ("Alexa, discover devices"); later, press "Let an Echo join"
 first. The page is not encrypted, so do not reuse a password that matters. If it
 is forgotten: `python3 tools/forget_password.py --server 192.168.1.50`.
 
+## From a command line
+
+`pi/xmas` does most of what the page does. It is one file, needs only Python,
+and works on the server or any other computer in the house. `setup_pi.py` puts
+it on the Pi; elsewhere, copy it to a folder on your PATH.
+
+    xmas                        how everything is
+    xmas off bedroom            a board, a group, or all of them if left out
+    xmas pattern fire stars 2
+    xmas brightness 40
+    xmas wifi stars scan
+    xmas update install
+    xmas log -f
+    xmas --help
+
+Add `--json` for use in scripts.
+
+## The Plasma Stick
+
+The Stick 2040 W has a quarter of the memory, so it is only ever a client: it
+is not sent the server's part of the program, and cannot be made the server.
+
 ## Changing the Wi-Fi
 
 Status, a board's name, "Change Wi-Fi" (or Settings): scan, choose a network,

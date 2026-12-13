@@ -24,6 +24,7 @@ APP = os.path.join(ROOT, "device", "app")
 PI = os.path.join(ROOT, "pi")
 PI_FILES = ("host.py", "debuglog.py", "log.html", "sender.py", "updates.py", "piwifi.py", "release.pub")
 sys.path[:0] = [APP, PI]
+from board import SERVER_FILES  # noqa: E402
 from sender import Busy, call, prove, send  # noqa: E402
 
 
@@ -82,6 +83,13 @@ def package(folder=APP):
     return files
 
 
+def for_board(files, info):
+    """Leave out what a Plasma Stick has no use for."""
+    if "2040" not in info.get("board", ""):
+        return files
+    return {n: d for n, d in files.items() if n not in SERVER_FILES}
+
+
 def pi_package():
     """What a Raspberry Pi gets as well."""
     files = {}
@@ -131,7 +139,7 @@ def main():
     for b in on:
         print("%s (%s), now %s" % (b["name"], b["id"], b["info"]["version"]))
         more = pi_package() if b["id"].startswith("pi-") else {}
-        slot = send(b["info"]["ip"], dict(files, **more), version, key)
+        slot = send(b["info"]["ip"], dict(for_board(files, b["info"]), **more), version, key)
         if not prove(b["info"]["ip"], slot):
             raise SystemExit("  The new version did not work, and the board has gone back to the old one. Stopped.")
         print("  done")

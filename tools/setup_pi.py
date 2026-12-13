@@ -49,6 +49,7 @@ if ! $here/env/bin/python -c "import rpi_ws281x" 2>/dev/null; then
   $here/env/bin/pip -q install --disable-pip-version-check "$new"/vendor/*.tar.gz; fi
 systemctl stop xmas-lights 2>/dev/null || true
 cp "$new"/start.py $here/; rm -f $here/host.py $here/debuglog.py $here/log.html
+install -m 755 "$new"/xmas /usr/local/bin/xmas
 printf asked > $data/why
 cp "$new"/xmas-lights.service /etc/systemd/system/
 rm -rf $data/app_a $data/boot.json; cp -r "$new"/app $data/app_a
@@ -76,7 +77,7 @@ def bundle(name, key):
             t.addfile(info, io.BytesIO(data))
         for n, data in dict(push.package(), **push.pi_package()).items():
             add("app/" + n, data)
-        for n in ("start.py", "xmas-lights.service"):
+        for n in ("start.py", "xmas-lights.service", "xmas"):
             with open(os.path.join(ROOT, "pi", n), "rb") as f:
                 add(n, f.read())
         vendor = os.path.join(ROOT, "pi", "vendor")

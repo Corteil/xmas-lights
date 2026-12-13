@@ -71,7 +71,8 @@ with open(DEV + "/secrets.py") as f:
             g.write('UPDATE_KEY = "%s"\n' % secrets.token_hex(32))
         print("Made a new update key in device/secrets.py: every board needs it")
 
-if "Plasma" not in mp(serial, "exec", "import sys; print(sys.implementation._machine)"):
+machine = mp(serial, "exec", "import sys; print(sys.implementation._machine)")
+if "Plasma" not in machine:
     sys.exit("That is not a Plasma board on the Pimoroni firmware")
 # Restart held at the prompt: a running watchdog cannot be stopped any other way.
 mp(serial, "exec", "--no-follow", "open('/hold','w').close(); import machine; machine.reset()", check=False)
@@ -86,12 +87,16 @@ for d in ('/app_a', '/app_a/patterns', '/app_a/www'):
     except OSError: pass
 """)
 app = DEV + "/app"
+# a Plasma Stick has no room for the server's part
+leave = push.SERVER_FILES if "2040" in machine else ()
+if leave:
+    mp(serial, "exec", "import os\nfor f in %r:\n    try: os.remove('/app_a/' + f)\n    except OSError: pass" % (leave,))
 page = os.path.join(tempfile.mkdtemp(prefix="setup-"), "index.html.gz")
 with open(app + "/www/index.html", "rb") as f, open(page, "wb") as g:
     g.write(push.pack_page(f.read()))
-mp(serial, "cp", *sorted(glob.glob(app + "/*.py")), ":/app_a/",
+mp(serial, "cp", *[f for f in sorted(glob.glob(app + "/*.py")) if os.path.basename(f) not in leave], ":/app_a/",
    "+", "cp", *sorted(glob.glob(app + "/patterns/*.py")), ":/app_a/patterns/",
-   "+", "cp", page, ":/app_a/www/",
+   *(() if leave else ("+", "cp", page, ":/app_a/www/")),
    "+", "cp", DEV + "/secrets.py", DEV + "/main.py", ":/")
 new = {k: v for k, v in vars(o).items() if k != "board" and v is not None}
 out = mp(serial, "exec", """

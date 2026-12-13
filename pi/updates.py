@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 
 import sender
+from board import SERVER_FILES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = "https://github.com/Corteil/xmas-lights/releases/latest/download/update.bin"
@@ -94,11 +95,11 @@ class Updates:
         f, new = self.app.fleet, number(self.bundle["version"])
         if new < number(self.mine()):
             return []
-        out = [(who, b[2]["name"] or who, b[2]["info"]["ip"]) for who, b in f.boards.items()
+        out = [(who, b[2]["name"] or who, b[2]["info"]["ip"], "2040" in b[2]["info"].get("board", "")) for who, b in f.boards.items()
                if f.online(who) and number(b[2]["info"]["version"]) < new and b[2]["info"]["ip"]]
         out.sort(key=lambda b: (b[0].startswith("pi-"), b[1]))
         if new > number(self.mine()):
-            out.append((self.app.id, self.app.cfg["name"] or self.app.id, "127.0.0.1:%d" % self.port))
+            out.append((self.app.id, self.app.cfg["name"] or self.app.id, "127.0.0.1:%d" % self.port, False))
         return out
 
     def about(self):
@@ -169,12 +170,14 @@ class Updates:
     def _all(self, todo, b, tell):
         """In its own thread. The Pi restarts at the end of its own turn, which ends this."""
         done = []
-        for k, (who, name, ip) in enumerate(todo):
+        for k, (who, name, ip, kind) in enumerate(todo):
             head = "%s (%d of %d)" % (name, k + 1, len(todo))
 
             def say(text="", **more):
                 tell(self._now, head + ": " + (text.strip() or "checking"))
             files = dict(b["files"], **b["pi"]) if who.startswith("pi-") else b["files"]
+            if kind:            # a Plasma Stick has no use for the server's part
+                files = {n: d for n, d in files.items() if n not in SERVER_FILES}
             say("starting")
             try:
                 slot = sender.send(ip, files, b["version"], self.app.updater.key, say)

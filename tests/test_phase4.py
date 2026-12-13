@@ -14,6 +14,7 @@ import fleet  # noqa: E402
 import link  # noqa: E402
 import schedule  # noqa: E402
 import shared  # noqa: E402
+import checks  # noqa: E402
 import timesync  # noqa: E402
 import when  # noqa: E402
 
@@ -153,7 +154,7 @@ class Times(unittest.TestCase):
 
     def test_refusals(self):
         def check(place={}, **k):
-            return schedule.check([make(**k)], [], 5, place, {"plasma-1"}, [{"id": 3, "name": "G", "boards": []}])
+            return checks.check_schedules([make(**k)], [], 5, place, {"plasma-1"}, [{"id": 3, "name": "G", "boards": []}])
         self.assertEqual(check(who=["group:3", "plasma-1"])[0]["rev"], 5)
         for bad in (dict(who=[]), dict(who=["nope"]), dict(who=[[]]), dict(days=[]), dict(days=[7]), dict(days=3),
                     dict(dates=["12-32", "01-01"]), dict(dates=["1-1", "2-2"]), dict(dates=["12-01"]),
@@ -168,12 +169,12 @@ class Times(unittest.TestCase):
 
     def test_place(self):
         good = {"lat": 51.50123, "lon": -0.1276, "name": "X", "tz": "Europe/London", "shifts": [[0, 0], [5, 60]]}
-        self.assertEqual(shared.check_place(good)["lat"], 51.5)
-        self.assertEqual(shared.check_place({}), {})
+        self.assertEqual(checks.check_place(good)["lat"], 51.5)
+        self.assertEqual(checks.check_place({}), {})
         for k, v in (("lat", 91), ("lat", "51"), ("lon", None), ("shifts", []), ("shifts", [[5, 0], [5, 60]]),
                      ("shifts", [[0, 9999]]), ("name", "x" * 41)):
             with self.subTest(k=k, v=v), self.assertRaises(ValueError):
-                shared.check_place(dict(good, **{k: v}))
+                checks.check_place(dict(good, **{k: v}))
 
 
 class Running(unittest.IsolatedAsyncioTestCase):

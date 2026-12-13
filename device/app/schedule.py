@@ -11,13 +11,12 @@ import json
 import os
 
 import when
-from state import State
 
 AT = ("time", "sunset", "sunrise")
 MOST = 20
 
 
-def _month_day(text):
+def month_day(text):
     if (not isinstance(text, str) or len(text) != 5 or text[2] != "-"
             or not (text[:2] + text[3:]).isdigit()):
         raise ValueError("dates look like 12-25")
@@ -25,66 +24,6 @@ def _month_day(text):
     if not 1 <= m <= 12 or not 1 <= d <= (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[m - 1]:
         raise ValueError("there is no date " + text)
     return m * 100 + d
-
-
-def _moment(t, place):
-    if not isinstance(t, dict) or t.get("at") not in AT:
-        raise ValueError("a schedule needs an on time and an off time")
-    m = t.get("min")
-    low, high = (0, 1439) if t["at"] == "time" else (-360, 360)
-    if isinstance(m, bool) or not isinstance(m, int) or not low <= m <= high:
-        raise ValueError("that time is not possible")
-    if t["at"] != "time" and "lat" not in place:
-        raise ValueError("set your location first, to use sunset or sunrise")
-    return {"at": t["at"], "min": m}
-
-
-def check(new, old, ver, place, boards, groups):
-    """A list of schedules from the app, checked. ver marks the ones that changed."""
-    if not isinstance(new, list) or len(new) > MOST:
-        raise ValueError("there can be up to %d schedules" % MOST)
-    before = {s["id"]: s for s in old}
-    top = max(before) if before else 0
-    targets = {"all"} | set(boards) | {"group:%d" % g["id"] for g in groups}
-    out, ids = [], set()
-    for s in new:
-        if not isinstance(s, dict):
-            raise ValueError("that is not a schedule")
-        who, days, dates = s.get("who"), s.get("days"), s.get("dates")
-        if not isinstance(who, list) or not who:
-            raise ValueError("choose which lights the schedule is for")
-        sid = s.get("id")
-        if sid not in before or sid in ids:
-            top += 1
-            sid = top
-        ids.add(sid)
-        known = before.get(sid, {}).get("who", ())
-        for w in who:
-            # a group deleted since stays in the schedule, and does nothing
-            if not isinstance(w, str) or (w not in targets and w not in known):
-                raise ValueError("no such board or group")
-        if not isinstance(days, list) or not days or any(
-                isinstance(d, bool) or not isinstance(d, int) or not 0 <= d <= 6 for d in days):
-            raise ValueError("choose at least one day")
-        if dates is not None:
-            if not isinstance(dates, list) or len(dates) != 2:
-                raise ValueError("give a first and a last date")
-            for d in dates:
-                _month_day(d)
-        look = s.get("look")
-        if not isinstance(look, dict) or "pattern" not in look:
-            raise ValueError("choose a pattern")
-        look = {k: look[k] for k in ("pattern", "brightness", "speed", "colours", "size", "pick",
-                                     "flash", "second", "choice")
-                if look.get(k) is not None}
-        State(None).change(look)        # the same checks as any other change
-        item = {"id": sid, "use": s.get("use") is not False, "who": who,
-                "days": sorted(set(days)), "dates": dates, "start": _moment(s.get("start"), place),
-                "end": _moment(s.get("end"), place), "look": look}
-        was = before.get(sid)
-        item["rev"] = was["rev"] if was and all(was.get(k) == item[k] for k in item) else ver
-        out.append(item)
-    return out
 
 
 def covers(s, who, groups):
@@ -104,7 +43,7 @@ def runs_on(s, day):
         return False
     if s["dates"]:
         _, m, d = when.date(day)
-        now, first, last = m * 100 + d, _month_day(s["dates"][0]), _month_day(s["dates"][1])
+        now, first, last = m * 100 + d, month_day(s["dates"][0]), month_day(s["dates"][1])
         if first <= last:
             return first <= now <= last
         return now >= first or now <= last      # over the new year

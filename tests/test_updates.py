@@ -144,22 +144,22 @@ class Order(unittest.TestCase):
         old = updates.sender.send, updates.sender.prove, updates.time.sleep
 
         def send(ip, files, version, key, say):
-            sent.append((ip, "pi/x" in files))
+            sent.append((ip, "pi/x" in files, "server.py" in files))
             if fails == "lost " + ip:
                 raise updates.sender.Failed("Lost the board")
             return "a"
         updates.sender.send, updates.sender.prove = send, lambda ip, slot, say: ip != fails
         updates.time = types.SimpleNamespace(sleep=lambda s: None)
         try:
-            u._all([("plasma-1", "One", "1"), ("plasma-2", "Two", "2"), ("pi-me", "Pi", "3")],
-                   {"version": "2", "files": {"a": b""}, "pi": {"pi/x": b""}}, lambda f, *a: f(*a))
+            u._all([("plasma-1", "One", "1", False), ("plasma-2", "Two", "2", True), ("pi-me", "Pi", "3", False)],
+                   {"version": "2", "files": {"a": b"", "server.py": b""}, "pi": {"pi/x": b""}}, lambda f, *a: f(*a))
         finally:
             updates.sender.send, updates.sender.prove = old[:2]
             updates.time = time
         return sent, ends
 
     def test_order_and_stopping(self):
-        self.assertEqual(self.go(None)[0], [("1", False), ("2", False), ("3", True)])
+        self.assertEqual(self.go(None)[0], [("1", False, True), ("2", False, False), ("3", True, True)])
         sent, ends = self.go("1")
         self.assertEqual(len(sent), 1)
         self.assertIn("One was not updated: it went back to its old version. Nothing else", ends[0][0])

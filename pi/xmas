@@ -1,0 +1,593 @@
+#!/usr/bin/env python3
+"""xmas: the lights from a command line.
+
+Works on the Raspberry Pi that is the server, or on any computer in the house
+with Python. It asks the server the same things as the web page does, so it
+needs no special rights.
+"""
+import argparse
+import getpass
+import http.client
+import json
+import os
+import sys
+import time
+
+EXAMPLES = """
+LIGHTS is a board, a group or "all", and can be left out for all of them.
+Capitals do not matter, and the start of a name is enough: long = Long dots.
+
+  xmas                          how everything is
+  xmas off                      all off
+  xmas on bedroom               a board or a group on
+  xmas pattern fire stars 2     a pattern, and where
+  xmas brightness 40 long dots
+  xmas colours red,gold,#00ff88
+  xmas id short dots            flash its lights
+  xmas schedule off 1
+  xmas wifi stars scan
+  xmas update install
+  xmas log -f
+
+Another server: --server ADDRESS, or set XMAS_SERVER.
+"""
+COLOURS = {"red": "#ff0000", "orange": "#ff5a00", "gold": "#ffb400", "yellow": "#ffc800", "green": "#00ff00",
+           "cyan": "#00c8ff", "blue": "#0000ff", "purple": "#aa00ff", "pink": "#ff00c8", "white": "#ffffff",
+           "warm": "#ffbe6e", "black": "#000000"}
+DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+COOKIE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "xmas-lights", "cookie")
+
+
+class Wrong(Exception):
+    """Something to tell the user."""
+
+
+# -- talking to the server
+
+class Server:
+    def __init__(self, address):
+        self.address = address
+        self.cookie = ""
+        try:
+            with open(COOKIE) as f:
+                self.cookie = f.read().strip()
+        except OSError:
+            pass
+
+    def _once(self, method, path, body, timeout):
+        host, _, port = self.address.partition(":")
+        c = http.client.HTTPConnection(host, int(port or 80), timeout=timeout)
+        try:
+            h = {"Connection": "close"}
+            if self.cookie:
+                h["Cookie"] = self.cookie
+            if body is not None:
+                h["Content-Type"] = "application/json"
+            c.request(method, path, None if body is None else json.dumps(body), h)
+            r = c.getresponse()
+            return r.status, r.read(), r
+        finally:
+            c.close()
+
+    def ask(self, path, body=None, tries=4):
+        """GET, or POST if there is a body."""
+        for left in range(tries - 1, -1, -1):
+            try:
+                status, data, _ = self._once("GET" if body is None else "POST", path, body, 10)
+                out = json.loads(data)
+                if status != 500 or not left:
+                    break
+            except (OSError, ValueError, http.client.HTTPException):
+                if not left:
+                    raise Wrong("Cannot reach the lights at %s" % self.address)
+            time.sleep(1)
+        if status == 401:
+            self.login()
+            return self.ask(path, body, tries)
+        if status != 200:
+            said = out.get("error") or "error %d" % status
+            raise Wrong(said[0].upper() + said[1:])
+        return out
+
+    def login(self):
+        if not sys.stdin.isatty():
+            raise Wrong("The lights have a password: run  xmas login  in a terminal first")
+        for _ in range(3):
+            word = getpass.getpass("Password for the lights: ")
+            status, data, r = self._once("POST", "/api/login", {"password": word}, 15)
+            if status == 200:
+                self.cookie = (r.getheader("Set-Cookie") or "").partition(";")[0]
+                os.makedirs(os.path.dirname(COOKIE), mode=0o700, exist_ok=True)
+                with open(os.open(COOKIE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                    f.write(self.cookie)
+                return
+            print(json.loads(data).get("error", "That did not work"))
+        raise Wrong("Not logged in")
+
+    def find(self):
+        """If this is only a client, go to the server it knows."""
+        all_ = self.ask("/api/boards")
+        if all_["server"]:
+            return all_
+        _, _, r = self._once("GET", "/", None, 10)
+        new = (r.getheader("Location") or "").replace("http://", "").strip("/")
+        if not new:
+            raise Wrong("%s is not the server, and has not found it" % self.address)
+        self.address = new
+        return self.ask("/api/boards")
+
+    def post(self, path, body):
+        return self.ask(path, body, 1)
+
+
+# -- finding things by name
+
+def plain(text):
+    return "".join(c for c in text.lower() if c.isalnum())
+
+
+def pick(text, have, what):
+    """have is {name: value}. The whole name, or enough of its start."""
+    want = plain(text)
+    exact = [v for n, v in have.items() if plain(n) == want]
+    near = exact or [v for n, v in have.items() if want and plain(n).startswith(want)]
+    if len(near) == 1:
+        return near[0]
+    if near:
+        raise Wrong('"%s" could be %s' % (text, " or ".join(n for n, v in have.items() if v in near)))
+    raise Wrong('There is no %s "%s". There is: %s' % (what, text, ", ".join(have)))
+
+
+def name_of(b):
+    return b.get("name") or b["id"]
+
+
+def target(words, all_):
+    """(what the API calls it, what we call it)"""
+    text = " ".join(words)
+    if not text or plain(text) == "all":
+        return "all", "All lights"
+    have = {name_of(b): (b["id"], name_of(b)) for b in all_["boards"]}
+    have.update({g["name"]: ("group:%d" % g["id"], g["name"]) for g in all_["groups"]})
+    ids = {b["id"]: (b["id"], name_of(b)) for b in all_["boards"]}
+    return ids.get(text) or pick(text, have, "board or group")
+
+
+def board(words, all_):
+    text = " ".join(words)
+    if text in [b["id"] for b in all_["boards"]]:
+        return next(b for b in all_["boards"] if b["id"] == text)
+    return pick(text, {name_of(b): b for b in all_["boards"]}, "board")
+
+
+# -- showing things
+
+def paint(text, code):
+    return "\033[%sm%s\033[0m" % (code, text) if sys.stdout.isatty() and "NO_COLOR" not in os.environ else text
+
+
+def table(head, rows):
+    """rows hold text, or (text, colour)."""
+    rows = [[c if isinstance(c, tuple) else (str(c), "") for c in r] for r in rows]
+    wide = [max([len(h)] + [len(r[k][0]) for r in rows]) for k, h in enumerate(head)]
+    print(paint("  ".join(h.ljust(w) for h, w in zip(head, wide)).rstrip(), "2"))
+    for r in rows:
+        cells = [(c + " " * (w - len(c))) if not code else paint(c, code) + " " * (w - len(c)) for (c, code), w in zip(r, wide)]
+        print("  ".join(cells).rstrip())
+
+
+def signal(s):
+    if s is None:
+        return "cable"
+    word = "Excellent" if s >= -60 else "Good" if s >= -75 else "Poor"
+    text = "%s (%d dBm)" % (word, s)
+    return (text, "31") if s < -75 else text
+
+
+def how_long(s):
+    return "%d s" % s if s < 60 else "%d min" % (s // 60) if s < 3600 else "%d h %d min" % (s // 3600, s // 60 % 60) \
+        if s < 86400 else "%d days" % (s // 86400)
+
+
+def when(utc, form="%a %H:%M"):
+    return time.strftime(form, time.localtime(utc)) if utc else "?"
+
+
+def showing(b, names):
+    s = b["state"]
+    if not s["on"]:
+        return "Off"
+    text = "%s, %d%%" % (names.get(s["pattern"], s["pattern"]), s["brightness"])
+    return (text, "33") if s["brightness"] <= 5 else text
+
+
+def missed(r, all_):
+    who = [name_of(b) for b in all_["boards"] if b["id"] in r["missed"]]
+    if who:
+        raise Wrong("Did not get it: " + ", ".join(who))
+
+
+# -- the commands. Each gets (server, options).
+
+def status(s, o):
+    all_ = s.find()
+    names = {p["key"]: p["name"] for p in s.ask("/api/patterns")}
+    more = s.ask("/api/status")
+    if o.json:
+        return print(json.dumps(dict(all_, **more), indent=1))
+    rows, off = [], []
+    for b in all_["boards"]:
+        name = name_of(b) + (" (server)" if b["id"] == all_["me"] else "")
+        if not b["online"]:
+            off.append(name_of(b))
+            rows.append([name, ("offline", "31")] + ["-"] * 5)
+            continue
+        i = b["info"]
+        rows.append([name, showing(b, names), signal(i["signal"]), how_long(i["uptime"]),
+                     "%.2f of %.1f A" % (i["ma"] / 1000, b["limit_ma"] / 1000), i["version"], i["ip"] or "-"])
+    table(("Name", "Showing", "Signal", "Running for", "Power", "Version", "Address"), rows)
+    n = len(rows)
+    print("\n" + (paint("%d of %d online" % (n - len(off), n), "31") if off else "All %d online" % n))
+    u = more.get("update")
+    if u and u.get("new"):
+        print("Version %s is ready: xmas update install" % u["new"])
+
+
+def show(s, o):
+    b = board(o.board, s.find())
+    if o.json:
+        return print(json.dumps(b, indent=1))
+    if not b["online"]:
+        raise Wrong(name_of(b) + " is offline")
+    i, st = b["info"], b["state"]
+    names = {p["key"]: p["name"] for p in s.ask("/api/patterns")}
+    text = showing(b, names)
+    facts = [("Name", name_of(b)), ("ID", b["id"]), ("Role", b["role"]), ("Board", i["board"]),
+             ("Showing", text if isinstance(text, str) else text[0]), ("Colours", " ".join(st["colours"])),
+             ("Speed", "%d%%" % st["speed"]), ("LEDs", "%d, %s, %s" % (b["leds"], b["string"], b["order"])),
+             ("Power", "%.2f of %.1f A" % (i["ma"] / 1000, b["limit_ma"] / 1000)), ("Address", i["ip"]),
+             ("Wi-Fi", i.get("ssid") or "-"), ("Signal", signal(i["signal"])), ("Version", i["version"]),
+             ("Running for", how_long(i["uptime"])), ("Free memory", "%d KB" % (i["memory"] // 1024))]
+    for k, v in facts:
+        print("%-12s %s" % (k, v[0] if isinstance(v, tuple) else v))
+
+
+def change(s, words, what, said):
+    all_ = s.find()
+    who, name = target(words, all_)
+    missed(s.post("/api/boards/%s/state" % who, what), all_)
+    print("%s: %s" % (name, said))
+
+
+def on(s, o):
+    change(s, o.lights, {"on": True}, "on")
+
+
+def off(s, o):
+    change(s, o.lights, {"on": False}, "off")
+
+
+def pattern(s, o):
+    have = {}
+    for p in s.ask("/api/patterns"):
+        have[p["name"]] = p
+    if not o.words:
+        return patterns(s, o)
+    # A pattern's name can be more than one word, and so can the lights' name.
+    for n in range(len(o.words), 0, -1):
+        text = " ".join(o.words[:n])
+        hit = [p for p in have.values() if plain(text) in (plain(p["name"]), plain(p["key"]))]
+        if hit:
+            break
+    else:
+        n, hit = 1, [pick(o.words[0], have, "pattern")]
+    change(s, o.words[n:], {"pattern": hit[0]["key"], "on": True}, hit[0]["name"])
+
+
+def patterns(s, o):
+    all_ = s.ask("/api/patterns")
+    if o.json:
+        return print(json.dumps(all_, indent=1))
+    for group in (None, "Halloween"):
+        print(paint(group or "All year", "2"))
+        print("  " + "\n  ".join(p["name"] for p in all_ if p.get("group") == group))
+
+
+def brightness(s, o):
+    change(s, o.lights, {"brightness": o.percent}, "brightness %d%%" % o.percent)
+
+
+def speed(s, o):
+    change(s, o.lights, {"speed": o.percent}, "speed %d%%" % o.percent)
+
+
+def hexed(text):
+    text = text.strip().lower()
+    if text in COLOURS:
+        return COLOURS[text]
+    h = text.lstrip("#")
+    if len(h) == 6 and all(c in "0123456789abcdef" for c in h):
+        return "#" + h
+    raise Wrong('"%s" is not a colour. Use #rrggbb, or: %s' % (text, ", ".join(COLOURS)))
+
+
+def colours(s, o):
+    all_ = [hexed(c) for c in o.colours.split(",") if c.strip()]
+    if not all_:
+        raise Wrong("Give a colour, or more with commas between them")
+    change(s, o.lights, {"colour": all_[0], "on": True} if o.solid else {"colours": all_}, " ".join(all_))
+
+
+def identify(s, o):
+    all_ = s.find()
+    who, name = target(o.lights, all_)
+    missed(s.post("/api/boards/%s/identify" % who, {}), all_)
+    print(name + ": flashing for 4 seconds")
+
+
+def restart(s, o):
+    b = board(o.board, s.find())
+    s.post("/api/boards/%s/restart" % b["id"], {})
+    print(name_of(b) + " is restarting")
+
+
+def events(s, o):
+    rows = s.ask("/api/status")["events"]
+    if o.json:
+        return print(json.dumps(rows, indent=1))
+    for utc, text in reversed(rows[:o.number]):
+        print(paint(when(utc, "%a %d %b %H:%M:%S"), "2"), text)
+
+
+def log(s, o):
+    r = s.ask("/api/log?after=0")
+    lines = [x for x in r["lines"] if o.find.lower() in x.lower()]
+    print("\n".join(lines[-o.number:]))
+    while o.follow:
+        time.sleep(1)
+        try:
+            r = s.ask("/api/log?after=%d" % r["next"])
+        except Wrong:
+            time.sleep(3)               # it may be restarting
+            continue
+        for x in r["lines"]:
+            if o.find.lower() in x.lower():
+                print(x, flush=True)
+
+
+def groups(s, o):
+    all_ = s.find()
+    if o.json:
+        return print(json.dumps(all_["groups"], indent=1))
+    names = {b["id"]: name_of(b) for b in all_["boards"]}
+    if not all_["groups"]:
+        print("No groups yet: make them on the web page")
+    for g in all_["groups"]:
+        print("%s: %s" % (g["name"], ", ".join(names.get(b, b) for b in g["boards"])))
+
+
+def moment(t):
+    if t["at"] == "time":
+        return "%02d:%02d" % divmod(t["min"], 60)
+    m = t["min"]
+    return t["at"] if not m else "%d min %s %s" % (abs(m), "before" if m < 0 else "after", t["at"])
+
+
+def schedule(s, o):
+    all_ = s.find()
+    got = s.ask("/api/schedules")
+    rows = got["list"]
+    if o.do:
+        if o.number not in [r["id"] for r in rows]:
+            raise Wrong("Say which one by its number: xmas schedule")
+        for r in rows:
+            r.pop("next", None)
+            if r["id"] == o.number:
+                r["use"] = o.do == "on"
+        rows = s.post("/api/schedules", rows)["list"]
+    if o.json:
+        return print(json.dumps(rows, indent=1))
+    names = {b["id"]: name_of(b) for b in all_["boards"]}
+    names.update({"group:%d" % g["id"]: g["name"] for g in all_["groups"]}, all="All lights")
+    patt = {p["key"]: p["name"] for p in s.ask("/api/patterns")}
+    if not rows:
+        return print("No schedules yet: make them on the web page")
+    table(("No", "Use", "Lights", "On", "Off", "Days", "Pattern", "Next"), [[
+        r["id"], "on" if r["use"] else ("off", "33"), ", ".join(names.get(w, "(deleted)") for w in r["who"]),
+        moment(r["start"]), moment(r["end"]),
+        "every day" if len(r["days"]) == 7 else " ".join(DAYS[d] for d in r["days"]),
+        patt.get(r["look"]["pattern"], r["look"]["pattern"]), when((r.get("next") or [0])[0]) if r["use"] else "-"] for r in rows])
+
+
+def wifi(s, o):
+    words = list(o.words)
+    do = words.pop() if len(words) > 1 and words[-1] in ("scan", "join", "save") else "look"
+    all_ = s.find()
+    if do == "save":
+        if plain(" ".join(words)) != "all":
+            raise Wrong("Networks are saved on every board: xmas wifi all save --ssid NAME")
+        path = "/api/boards/all/wifi"
+    else:
+        b = board(words, all_)
+        path = "/api/boards/%s/wifi" % b["id"]
+
+    def ask(**body):
+        return s.post(path, body)["wifi"]
+
+    def wait(seconds, done):
+        end = time.time() + seconds
+        while time.time() < end:
+            time.sleep(1.5)
+            try:
+                w = ask(do="look")
+                if done(w):
+                    return w
+            except Wrong:
+                pass                # it is away, changing networks
+        raise Wrong("No answer from the board yet. Try  xmas  in a few minutes")
+    if do == "look":
+        w = ask(do="look")
+        print("%s is on %s. Saved: %s" % (name_of(b), w["ssid"] or "a cable", ", ".join(w["known"])))
+        if w["said"]:
+            print(w["said"])
+    elif do == "scan":
+        ask(do="scan")
+        w = wait(25, lambda w: not w["scanning"])
+        rows = []
+        for name, level, lock in w["found"]:
+            note = "on it now" if name == w["ssid"] else "saved" if name in w["known"] else "" if lock else "no password"
+            rows.append([name, signal(level), note])
+        table(("Network", "Signal", ""), rows)
+    else:
+        if not o.ssid:
+            raise Wrong("Say which network: --ssid NAME")
+        # Never on the command line, where others could see it.
+        if sys.stdin.isatty():
+            word = getpass.getpass("Password for %s (empty if it is %s): " % (
+                o.ssid, "open" if do == "save" else "saved or open"))
+        else:
+            word = sys.stdin.readline().rstrip("\n")
+        if do == "save":
+            missed(s.post(path, {"do": "save", "ssid": o.ssid, "password": word}), all_)
+            return print("Saved on every board")
+        w = ask(do="look")
+        body = {"do": "join", "ssid": o.ssid}
+        if word or o.ssid not in w["known"]:
+            body["password"] = word
+        ask(**body)
+        print("%s is restarting on %s. This can take 3 minutes..." % (name_of(b), o.ssid), flush=True)
+        time.sleep(4)
+        w = wait(240, lambda w: not w["joining"])
+        print(w["said"] or "It is on %s" % w["ssid"])
+        if w["ssid"] != o.ssid:
+            return 1
+
+
+def update(s, o):
+    def ask(**body):
+        return s.post("/api/updates", body) if body else s.ask("/api/updates")
+
+    def follow(u):
+        last = ""
+        while u["working"]:
+            now = u["working"].partition(": ")[0]
+            if now != last:
+                print(now, flush=True)
+                last = now
+            time.sleep(2)
+            for _ in range(60):         # the server restarts as well, at the end
+                try:
+                    u = ask()
+                    break
+                except Wrong:
+                    time.sleep(2)
+            else:
+                raise Wrong("The server did not come back")
+        if u["said"]:
+            print(u["said"])
+        return u
+    if o.do in ("auto", "manual"):
+        u = ask(do="auto", on=o.do == "auto", hour=o.hour if o.hour is not None else ask()["hour"])
+    elif o.do in ("check", "install"):
+        u = follow(ask(do="check"))
+        if o.do == "install" and not u["bad"]:
+            if not u["behind"]:
+                return print("Everything is up to date")
+            u = follow(ask(do="install"))
+        if u["bad"]:
+            return 1
+    else:
+        u = ask()
+    if o.json:
+        return print(json.dumps(u, indent=1))
+    print("The server has version %s.%s" % (u["mine"], " Version %s is ready: xmas update install" % u["new"] if u["new"] else ""))
+    if u["behind"] and not u["new"]:
+        print("Older: %s. To update them: xmas update install" % ", ".join(u["behind"]))
+    print("Automatic updates: " + ("at %02d:00" % u["hour"] if u["auto"] else "off"))
+
+
+def login(s, o):
+    if s.ask("/api/login")["on"]:
+        s.login()
+        print("Logged in")
+    else:
+        print("The lights have no password")
+
+
+def percent(low):
+    def check(text):
+        n = int(text.rstrip("%"))
+        if not low <= n <= 100:
+            raise argparse.ArgumentTypeError("use %d to 100" % low)
+        return n
+    return check
+
+
+def options():
+    both = argparse.ArgumentParser(add_help=False)
+    both.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="for other programs")
+    both.add_argument("--server", default=argparse.SUPPRESS, help="its address")
+    p = argparse.ArgumentParser(prog="xmas", description="The X-mass lights.", epilog=EXAMPLES, parents=[both],
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    subs = p.add_subparsers(dest="command", metavar="COMMAND")
+
+    def add(name, do, text, *args, **more):
+        c = subs.add_parser(name, help=text, description=text, parents=[both], **more)
+        c.set_defaults(run=do)
+        for a, k in args:
+            c.add_argument(*a, **k)
+    lights = (("lights",), {"nargs": "*", "metavar": "LIGHTS"})
+    one = (("board",), {"nargs": "+", "metavar": "BOARD"})
+    add("status", status, "all the boards")
+    add("show", show, "all about one board", one)
+    add("on", on, "switch on", lights)
+    add("off", off, "switch off", lights)
+    add("pattern", pattern, "choose a pattern: PATTERN [LIGHTS]", (("words",), {"nargs": "*", "metavar": "PATTERN [LIGHTS]"}))
+    add("patterns", patterns, "list the patterns")
+    add("brightness", brightness, "1 to 100", (("percent",), {"type": percent(1)}), lights)
+    add("speed", speed, "0 to 100", (("percent",), {"type": percent(0)}), lights)
+    add("colours", colours, "the colours of the pattern now on, like red,gold,#00ff88",
+        (("colours",), {}), lights, (("--solid",), {"action": "store_true", "help": "one colour, with no pattern"}),
+        aliases=["colour"])
+    add("id", identify, "flash the lights", lights)
+    add("restart", restart, "restart a board", one)
+    add("groups", groups, "list the groups")
+    add("schedule", schedule, "list the schedules, or switch one on or off",
+        (("do",), {"nargs": "?", "choices": ("on", "off")}), (("number",), {"nargs": "?", "type": int}))
+    add("wifi", wifi, "a board's Wi-Fi: BOARD [scan|join|save]", (("words",), {"nargs": "+", "metavar": "BOARD [scan|join|save]"}),
+        (("--ssid",), {"help": "the network to join or save. It asks for the password"}))
+    add("update", update, "new versions from GitHub",
+        (("do",), {"nargs": "?", "choices": ("check", "install", "auto", "manual")}),
+        (("--hour",), {"type": int, "choices": range(24), "metavar": "0-23", "help": "when, for auto"}))
+    add("events", events, "what has happened", (("-n", "--number"), {"type": int, "default": 20}))
+    add("log", log, "the full log of the server", (("-f", "--follow"), {"action": "store_true", "help": "go on showing it"}),
+        (("-n", "--number"), {"type": int, "default": 40}), (("--find",), {"default": "", "help": "only lines with this in them"}))
+    add("login", login, "log in, if the lights have a password")
+    return p
+
+
+def home():
+    """On the Pi itself the server is here."""
+    if os.environ.get("XMAS_SERVER"):
+        return os.environ["XMAS_SERVER"]
+    return "127.0.0.1" if os.path.exists("/etc/systemd/system/xmas-lights.service") else "xmas-lights.local"
+
+
+def main(words=None):
+    o = options().parse_args(words)
+    o.json = getattr(o, "json", False)
+    try:
+        return (o.run if o.command else status)(Server(getattr(o, "server", None) or home()), o) or 0
+    except Wrong as e:
+        print(e, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print()
+        return 130
+    except BrokenPipeError:             # xmas log | head
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

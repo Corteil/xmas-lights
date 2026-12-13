@@ -25,6 +25,16 @@ def board_id():
     return "plasma-" + machine.unique_id().hex()[-6:]
 
 
+# The Stick's memory and speed are only enough for a client. It is not sent
+# these, and the app does not load them there.
+SERVER_FILES = ("server.py", "checks.py", "answers.py", "api.py", "auth.py", "hue.py", "alexa.py", "events.py",
+                "timesync.py", "www/index.html.gz")
+
+
+def small():
+    return "2040" in getattr(sys.implementation, "_machine", "")
+
+
 def is_2350():
     return "2350" in sys.implementation._machine
 
