@@ -227,5 +227,23 @@ class Lost(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(b.app.fleet.server_alive())
 
 
+    async def test_a_board_that_hears_nothing_knows(self):
+        import fleet
+        old, fleet.DEAF = fleet.DEAF, 1500
+        self.addCleanup(setattr, fleet, "DEAF", old)
+        await self.start(3)
+        a, b, c = self.boards
+        await asyncio.sleep(1)
+        self.assertFalse(any(x.app.fleet.deaf() for x in self.boards))
+        b.sock.recvfrom = lambda size: (_ for _ in ()).throw(OSError())     # nothing comes in
+        await asyncio.sleep(2)
+        self.assertTrue(b.app.fleet.deaf())
+        self.assertFalse(c.app.fleet.deaf())
+        a.stop()                                    # no server: c still hears b asking
+        await asyncio.sleep(2)
+        self.assertFalse(c.app.fleet.deaf())
+        self.assertFalse(a.app.fleet.deaf())        # a server is never deaf
+
+
 if __name__ == "__main__":
     unittest.main()

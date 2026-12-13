@@ -155,8 +155,15 @@ class Net(wifi.Wifi):
                         self._keep([[name, word]] + [k for k in rows if k[0] != name])
                         turn = 0
                     self.ended(good, "the other lights were not found on it")
+                self.app.fleet._heard = self.app.ms()      # from joining
+                deaf = False
                 while good and self.wlan.isconnected() and not self._again:
                     await asyncio.sleep_ms(1000)
+                    if self.app.fleet.deaf():
+                        deaf = True             # nothing comes in: join again
+                        break
+                if deaf:
+                    print("nothing heard: joining the Wi-Fi again")
                 if self._again:
                     await asyncio.sleep(2)      # let the last messages go out
                 print("leaving" if self._again or not good else "Wi-Fi lost")

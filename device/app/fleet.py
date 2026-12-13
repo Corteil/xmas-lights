@@ -17,6 +17,7 @@ from shared import SETTINGS, Shared
 WHY = {"power": " (power came on)", "froze": ": it had stopped working", "error": " after an error",
        "update": " for an update", "asked": ", as asked", "wifi": " to change its Wi-Fi"}
 SERVER_FILE = "/server.json"   # where the server was last heard
+DEAF = 120000           # ms with nothing heard before a client joins the Wi-Fi again
 CALL = 5000             # ms between calls, and between reports
 GONE = 16000            # ms without a word before a board counts as offline
 
@@ -38,6 +39,7 @@ class Fleet:
         self._follow = {}       # server: id -> the schedule event it is checked against
         self._followed = 0
         self._root = root
+        self._heard = 0         # when any message last came in
         self._last = None       # client: the server's address last time, kept in a file
         try:
             with open(root + SERVER_FILE) as f:
@@ -63,7 +65,13 @@ class Fleet:
 
     # -- messages
 
+    def deaf(self):
+        """A client that has heard nothing at all for a while, not even other
+        boards asking where the server is: its Wi-Fi only works one way."""
+        return not self.is_server() and self.now - self._heard > DEAF
+
     def message(self, m, address):
+        self._heard = self.now
         kind = m["t"]
         if kind == "do":
             return self.perform(m["what"], m.get("data"))

@@ -26,6 +26,7 @@ class Server(fleet.Fleet):
     """Any board that could become the server has this, client or not."""
 
     def message(self, m, address):
+        self._heard = self.now
         if m["t"] == "here":
             if self.is_server():
                 self._heard_board(m, address)
