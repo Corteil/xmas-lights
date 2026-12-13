@@ -245,5 +245,26 @@ class Lost(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(a.app.fleet.deaf())        # a server is never deaf
 
 
+    async def test_a_board_whose_reports_do_not_arrive_knows(self):
+        import fleet
+        old, fleet.CUT = fleet.CUT, 1500
+        self.addCleanup(setattr, fleet, "CUT", old)
+        await self.start(2)
+        a, b = self.boards
+        await asyncio.sleep(0.5)
+        self.assertFalse(b.app.fleet.cut_off())
+        send = b.sock.sendto
+        b.sock.sendto = lambda data, address: None if address == a.address else send(data, address)
+        await asyncio.sleep(2.5)
+        self.assertTrue(b.app.fleet.cut_off())      # it hears a's calls, but no answers
+        b.sock.sendto = send
+        await asyncio.sleep(0.5)
+        self.assertFalse(b.app.fleet.cut_off())
+        b.sock.sendto = lambda data, address: None
+        a.stop()                                    # the server gone: not cut off
+        await asyncio.sleep(2.5)
+        self.assertFalse(b.app.fleet.cut_off())
+
+
 if __name__ == "__main__":
     unittest.main()

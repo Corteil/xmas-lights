@@ -15,9 +15,11 @@ from state import rgb
 from shared import SETTINGS, Shared
 
 WHY = {"power": " (power came on)", "froze": ": it had stopped working", "error": " after an error",
-       "update": " for an update", "asked": ", as asked", "wifi": " to change its Wi-Fi"}
+       "update": " for an update", "asked": ", as asked", "wifi": " to change its Wi-Fi",
+       "cut_off": ": its reports were not reaching the server"}
 SERVER_FILE = "/server.json"   # where the server was last heard
 DEAF = 120000           # ms with nothing heard before a client joins the Wi-Fi again
+CUT = 120000            # ms hearing the server, but no answer to its reports: the same
 CALL = 5000             # ms between calls, and between reports
 GONE = 16000            # ms without a word before a board counts as offline
 
@@ -40,6 +42,8 @@ class Fleet:
         self._followed = 0
         self._root = root
         self._heard = 0         # when any message last came in
+        self._answered = 0      # client: when the server last answered a report
+        self.mends = 0          # client: Wi-Fi joins since the last answer (net.py)
         self._last = None       # client: the server's address last time, kept in a file
         try:
             with open(root + SERVER_FILE) as f:
@@ -70,6 +74,16 @@ class Fleet:
         boards asking where the server is: its Wi-Fi only works one way."""
         return not self.is_server() and self.now - self._heard > DEAF
 
+    def cut_off(self):
+        """A client that hears the server's calls, but whose reports are not
+        answered: what it sends does not get through. With the server down its
+        calls stop too, so this is not that."""
+        return not self.is_server() and self.server_alive() and self.now - self._answered > CUT
+
+    def joined(self):
+        """The Wi-Fi has just been joined: start the clocks again."""
+        self._heard = self._answered = self.now
+
     def message(self, m, address):
         self._heard = self.now
         kind = m["t"]
@@ -79,6 +93,8 @@ class Fleet:
             self._heard_server(m, address)
         elif kind == "time" and self.server and m["id"] == self.server["id"]:
             self.server["seen"] = self.now
+            self._answered = self.now
+            self.mends = 0
             self._cheer(m)
             self._set_clock(m["sent"], m["clock"])
             if m.get("utc"):
