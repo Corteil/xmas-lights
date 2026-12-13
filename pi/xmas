@@ -165,6 +165,11 @@ def board(words, all_):
 
 # -- showing things
 
+def printable(text):
+    """The names of networks come from strangers: no zeros, nor codes for the terminal."""
+    return "".join(c if c.isprintable() else "?" for c in text)
+
+
 def paint(text, code):
     return "\033[%sm%s\033[0m" % (code, text) if sys.stdout.isatty() and "NO_COLOR" not in os.environ else text
 
@@ -172,6 +177,7 @@ def paint(text, code):
 def table(head, rows):
     """rows hold text, or (text, colour)."""
     rows = [[c if isinstance(c, tuple) else (str(c), "") for c in r] for r in rows]
+    rows = [[(printable(t), colour) for t, colour in r] for r in rows]
     wide = [max([len(h)] + [len(r[k][0]) for r in rows]) for k, h in enumerate(head)]
     print(paint("  ".join(h.ljust(w) for h, w in zip(head, wide)).rstrip(), "2"))
     for r in rows:
@@ -644,10 +650,11 @@ class Top:
     def put(self, y, x, text, style=0):
         """Never outside the window, whatever its size."""
         high, wide = self.w.getmaxyx()
+        text = printable(text)
         if 0 <= y < high and x < wide - 1:
             try:
                 self.w.addnstr(y, x, text, wide - 1 - x, style)
-            except self.c.error:
+            except (self.c.error, ValueError):
                 pass
         return x + len(text)
 

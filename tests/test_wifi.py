@@ -52,7 +52,7 @@ class WLAN:
 
     def scan(self):
         return [(n.encode(), b"", 1, v[1], 3 if v[0] else 0, 1) for n, v in AIR.items()] + [
-            (b"Home", b"", 1, -90, 3, 1), (b"", b"", 1, -20, 3, 1), (b"\xff\xfe", b"", 1, -20, 3, 1)]
+            (b"Home", b"", 1, -90, 3, 1), (b"", b"", 1, -20, 3, 1), (b"\xff\xfe", b"", 1, -20, 3, 1), (b"\0" * 9, b"", 1, -20, 3, 1)]
 
 
 WAITING = []

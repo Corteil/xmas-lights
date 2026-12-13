@@ -104,7 +104,9 @@ class Wifi:
         try:
             best = {}
             for name, signal, lock in await self.look_round():
-                if name and (name not in best or best[name][1] < signal):
+                if not name or any(ord(c) < 32 for c in name):
+                    continue            # hidden: some send zeros for a name
+                if (name not in best or best[name][1] < signal):
                     best[name] = [name, signal, lock]
             self.found = sorted(best.values(), key=lambda f: -f[1])
         except Exception as e:

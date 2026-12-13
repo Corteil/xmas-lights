@@ -167,6 +167,9 @@ class Live(Commands):
 
 
 class Names(unittest.TestCase):
+    def test_odd_names(self):
+        self.assertEqual(xmas.printable("a\0\x1b[2Jé●"), "a??[2Jé●")
+
     def test_pick(self):
         have = {"Stars": 1, "Stars 2": 2, "Long dots": 3}
         self.assertEqual([xmas.pick(t, have, "x") for t in ("stars", "stars2", "LONG", "Long-Dots")], [1, 2, 3, 3])
