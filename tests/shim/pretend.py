@@ -54,6 +54,7 @@ class Network:
 class Sock:
     def __init__(self, net, address):
         self.net, self.address, self.queue, self.on = net, address, [], True
+        self.deaf = False       # misses messages to everyone, as on some mesh Wi-Fi
         net.socks[address] = self
 
     def sendto(self, data, address):
@@ -63,7 +64,7 @@ class Sock:
             raise OSError
         to = list(self.net.socks.values()) if address[0] == "255.255.255.255" else [self.net.socks.get(address)]
         for s in to:
-            if s and s.on:
+            if s and s.on and not (s.deaf and len(to) > 1):
                 self.net.put(s, data, self.address)
 
     def recvfrom(self, size):

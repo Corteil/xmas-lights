@@ -28,6 +28,10 @@ class Server(fleet.Fleet):
             if self.is_server():
                 self._heard_board(m, address)
             return None
+        if m["t"] == "where":
+            if self.is_server() and m.get("id") != self.app.id:
+                self.link.send(address, self._call())
+            return None
         return super().message(m, address)
 
     def _heard_board(self, m, address):
@@ -35,6 +39,9 @@ class Server(fleet.Fleet):
         if who == self.app.id:
             return
         b = self.boards.get(who)
+        if not b or who in self._gone or m.get("lost"):
+            # it may have missed the calls to everyone: call it on its own
+            self.link.send(address, self._call())
         if b:
             self._compare(who, report)
             b[0], b[1], b[2] = address, self.now, report
@@ -389,6 +396,9 @@ class Server(fleet.Fleet):
             print("put right", who, repr(e))
         w["asking"] = False
 
+    def _call(self):
+        return {"t": "server", "id": self.app.id, "term": self.term, "ip": self.app.ip()}
+
     def tick(self):
         if not self.is_server():
             return super().tick()
@@ -402,6 +412,6 @@ class Server(fleet.Fleet):
         if self._calls:
             self._calls -= 1
             self._next = self.now + 400
-        self.link.send(EVERYONE, {"t": "server", "id": self.app.id, "term": self.term, "ip": self.app.ip()})
+        self.link.send(EVERYONE, self._call())
         if self.shared.get("boards").get(self.app.id) != self.app.cfg["name"]:
             self.remember(self.app.id, self.app.cfg["name"])

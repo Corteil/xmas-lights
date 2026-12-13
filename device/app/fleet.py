@@ -7,12 +7,14 @@ until answered. Every change of server raises `term`; the highest wins.
 This is the part every board has. What the server does is in server.py.
 """
 import asyncio
+import json
 
-from link import Link
+from link import EVERYONE, Link
 from shared import SETTINGS, Shared
 
 WHY = {"power": " (power came on)", "froze": ": it had stopped working", "error": " after an error",
        "update": " for an update", "asked": ", as asked", "wifi": " to change its Wi-Fi"}
+SERVER_FILE = "/server.json"   # where the server was last heard
 CALL = 5000             # ms between calls, and between reports
 GONE = 16000            # ms without a word before a board counts as offline
 
@@ -33,6 +35,14 @@ class Fleet:
         self._hand = {}         # server: id -> when its lights were last changed by hand
         self._follow = {}       # server: id -> the schedule event it is checked against
         self._followed = 0
+        self._root = root
+        self._last = None       # client: the server's address last time, kept in a file
+        try:
+            with open(root + SERVER_FILE) as f:
+                a = json.load(f)
+            self._last = (a[0], a[1])
+        except (OSError, ValueError, TypeError, IndexError):
+            pass
 
     @property
     def now(self):
@@ -84,6 +94,14 @@ class Fleet:
             self.app.set_role("client", term)
         self.term = max(self.term, term)
         self.server = {"id": who, "address": address, "seen": self.now, "ip": m.get("ip")}
+        if address != self._last:
+            # so a board that misses the server's calls can still find it
+            self._last = address
+            try:
+                with open(self._root + SERVER_FILE, "w") as f:
+                    json.dump(list(address), f)
+            except OSError:
+                pass
 
     def _set_clock(self, sent, clock):
         """The quickest of the last few answers gives the best time."""
@@ -143,9 +161,15 @@ class Fleet:
         if self.now < self._next:
             return
         self._next = self.now + CALL
-        if self.server:
-            self.link.send(self.server["address"], {
-                "t": "here", "id": self.app.id, "sent": self.now,
+        lost = not self.server_alive()
+        if lost:
+            # The server answers this on its own, for a board that misses its calls.
+            self.link.send(EVERYONE, {"t": "where", "id": self.app.id})
+        to = self._last if lost and self._last else self.server and self.server["address"]
+        if to:
+            # When lost, to where the server was: it answers with its call.
+            self.link.send(to, {
+                "t": "here", "id": self.app.id, "sent": self.now, "lost": lost,
                 "lists": self.shared.versions(), "report": self.app.report()})
 
     async def run(self):

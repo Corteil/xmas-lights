@@ -195,5 +195,37 @@ class PutRight(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.now(), [(True, "fire"), (True, "snow")])
 
 
+class Lost(unittest.IsolatedAsyncioTestCase):
+    setUp, asyncTearDown, start = p4.Running.setUp, p4.Running.asyncTearDown, p4.Running.start
+
+    async def test_a_board_that_misses_calls_to_everyone_finds_the_server(self):
+        await self.start(2)
+        a, b = self.boards
+        self.assertTrue(b.app.fleet.server_alive())
+        b.stop()
+        b.start()
+        b.sock.deaf = True
+        for _ in range(100):
+            if b.app.fleet.server_alive():
+                break
+            await asyncio.sleep(0.05)
+        self.assertTrue(b.app.fleet.server_alive())
+        self.assertTrue(a.app.fleet.online(b.id))
+
+
+    async def test_with_no_address_kept_it_asks_everyone(self):
+        await self.start(2)
+        a, b = self.boards
+        b.stop()
+        os.remove(b.root + "/server.json")
+        b.start()
+        b.sock.deaf = True
+        for _ in range(100):
+            if b.app.fleet.server_alive():
+                break
+            await asyncio.sleep(0.05)
+        self.assertTrue(b.app.fleet.server_alive())
+
+
 if __name__ == "__main__":
     unittest.main()
