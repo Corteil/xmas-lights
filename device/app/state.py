@@ -37,8 +37,13 @@ def hexed(colour):
     return "#%02x%02x%02x" % tuple(colour)
 
 
+def _flash_mode(m):
+    """Does the pattern flash as one of its modes, rather than with a switch?"""
+    return hasattr(m, "CHOICES") and any(c[0] == "flash" for c in m.CHOICES)
+
+
 class State:
-    """on, pattern, brightness and speed, plus colours and size kept per pattern."""
+    """on, pattern and brightness, plus speed, colours and size kept per pattern."""
 
     def __init__(self, path="/state.json"):
         self.path = path
@@ -50,6 +55,9 @@ class State:
             with open(path) as f:
                 saved = json.load(f)
             looks = saved.pop("looks", {})
+            if "speed" in saved:
+                # the speed of patterns not yet set: not the current pattern's
+                self.data["speed"] = _whole(saved.pop("speed"), 0, 100, "speed")
             for key in looks if isinstance(looks, dict) else ():
                 try:
                     self._set_look(key, looks[key])
@@ -91,12 +99,25 @@ class State:
             if not hasattr(m, "FLASH"):
                 raise ValueError(m.NAME + " cannot flash")
             if "flash" in new:
-                look["flash"] = _flag(new["flash"], "flash")
+                on = _flag(new["flash"], "flash")
+                if _flash_mode(m):
+                    # the Flash mode: on picks it, off goes back to Steady
+                    if on:
+                        look["choice"] = "flash"
+                    elif look.get("choice") == "flash":
+                        look["choice"] = m.CHOICES[0][0]
+                    look.pop("flash", None)
+                else:
+                    look["flash"] = on
             if new.get("second") is not None:
                 rgb(new["second"])
                 look["second"] = new["second"]
             elif "second" in new:
                 look.pop("second", None)
+        if "speed" in new and not hasattr(m, "SPEEDS"):                     # from the file
+            look["speed"] = _whole(new["speed"], 0, 100, "speed")
+        if isinstance(new.get("speeds"), dict) and hasattr(m, "SPEEDS"):     # from the file
+            look["speeds"] = {k: _whole(v, 0, 100, "speed") for k, v in new["speeds"].items() if k in m.SPEEDS}
         if "choice" in new:
             if not hasattr(m, "CHOICES"):
                 raise ValueError(m.NAME + " has nothing to choose")
@@ -132,10 +153,21 @@ class State:
             data["pattern"] = new["pattern"]
         if "brightness" in new:
             data["brightness"] = _whole(new["brightness"], 1, 100, "brightness")
-        if "speed" in new:
-            data["speed"] = _whole(new["speed"], 0, 100, "speed")
+        speed = None if "speed" not in new else _whole(new["speed"], 0, 100, "speed")
+        m = patterns.load(data["pattern"])
         if any(k in new for k in ("colours", "size", "pick", "flash", "second", "choice")):
-            self._set_look(data["pattern"], new)
+            self._set_look(data["pattern"], {k: new[k] for k in new if k != "speed"})
+        if speed is not None:
+            # Each pattern keeps its own speed, and each choice of one with SPEEDS.
+            # data["speed"] stays as the speed of those not yet set.
+            look = dict(self.looks.get(data["pattern"], {}))
+            if hasattr(m, "SPEEDS"):
+                speeds = dict(look.get("speeds", {}))
+                speeds[look.get("choice", m.CHOICES[0][0])] = speed
+                look["speeds"] = speeds
+            else:
+                look["speed"] = speed
+            self.looks[data["pattern"]] = look
         self.data = data
 
     def current(self):
@@ -151,8 +183,12 @@ class State:
             out["pick"] = look.get("pick", 0) % len(out["colours"])
         if hasattr(m, "CHOICES"):
             out["choice"] = look.get("choice", m.CHOICES[0][0])
+        if hasattr(m, "SPEEDS"):
+            out["speed"] = look.get("speeds", {}).get(out["choice"], self.data["speed"])
+        else:
+            out["speed"] = look.get("speed", self.data["speed"])
         if hasattr(m, "FLASH"):
-            out["flash"] = look.get("flash", False)
+            out["flash"] = out["choice"] == "flash" if _flash_mode(m) else look.get("flash", False)
             out["second"] = look.get("second", "#000000")
         return out
 

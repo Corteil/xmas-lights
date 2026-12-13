@@ -180,6 +180,9 @@ class FixedSpeed(Base):
             self.assertEqual(self.a.factor, 256)
         await self.ask("/api/boards/%s/state" % me, {"pattern": "rainbow"})
         await asyncio.sleep(0.2)
+        self.assertEqual(self.a.factor, 256)            # each pattern has its own speed
+        await self.ask("/api/boards/%s/state" % me, {"speed": 100})
+        await asyncio.sleep(0.2)
         self.assertEqual(self.a.factor, 1024)
 
 

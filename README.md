@@ -64,6 +64,11 @@ by posting #cheerlights and a colour (cheerlights.com). While a board shows it,
 the server reads the colour every 30 seconds and passes it to the boards; a
 change fades in over two seconds.
 
+Some patterns have **modes**, under Brightness: CheerLights and Solid (Steady,
+Flash, Chase, Random), Warm white (Steady, Sparkle), Candy cane (Chase, Still)
+and Red and green (Swap, Chase). Every pattern keeps its own speed, and every
+mode its own; Chase has its own block length.
+
 The password is off until you switch it on. With it on, Echos must be found again
 within 5 minutes ("Alexa, discover devices"); later, press "Let an Echo join"
 first. The page is not encrypted, so do not reuse a password that matters. If it

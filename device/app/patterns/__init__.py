@@ -19,6 +19,8 @@ and the speed setting does nothing.
 
 FLASH = True means it can flash to a second colour: make() then takes second,
 which is None when it is steady. GROUP puts it under a heading in the app.
+SPEEDS = {choice: (name, ms)} instead of SPEED gives each choice its own speed,
+kept apart (state.py); SIZE_FOR = (choice, ...) the choices that use SIZE.
 CHOICES = ((key, name), ...) is a list to choose from, the usual one first:
 make() then takes choice, a key. CHOICE_NAME is what the app calls it.
 
@@ -45,11 +47,20 @@ def make(key, n, colours=None, size=None, mm=100, second=None, choice=None):
     colours = tuple(colours) if colours else m.COLOURS
     if hasattr(m, "SIZE"):
         size = size or m.SIZE[0]
+    kw = {}
     if second:
-        return m.make(colours, n, size, mm, second)
+        kw["second"] = second
     if choice:
-        return m.make(colours, n, size, mm, choice)
-    return m.make(colours, n, size, mm)
+        kw["choice"] = choice
+    return m.make(colours, n, size, mm, **kw)
+
+
+def speed_of(m, choice=None):
+    """(name, ms) of what the speed setting changes, or None if nothing. A
+    pattern with SPEEDS has one for each choice, each with its own setting."""
+    if hasattr(m, "SPEEDS"):
+        return m.SPEEDS.get(choice or m.CHOICES[0][0])
+    return getattr(m, "SPEED", None)
 
 
 def speed_factor(speed):

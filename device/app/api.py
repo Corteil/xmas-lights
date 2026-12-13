@@ -13,6 +13,10 @@ def pattern_list():
             p["size_name"] = m.SIZE_NAME
         if hasattr(m, "SPEED"):
             p["speed"] = m.SPEED
+        if hasattr(m, "SPEEDS"):
+            p["speeds"] = m.SPEEDS
+        if hasattr(m, "SIZE_FOR"):
+            p["size_for"] = m.SIZE_FOR
         if hasattr(m, "PICK"):
             p["pick"] = True
         if hasattr(m, "FLASH"):

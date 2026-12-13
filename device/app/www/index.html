@@ -135,15 +135,15 @@ p.bad{color:var(--bad)!important}
 </div>
 <section class="card live" id="ctl">
 <p id="mixed" hidden>These boards are showing different things. A change here sets them all.</p>
-<div class="three" id="choices" role="group" hidden></div>
 <label class="s" style="margin-bottom:8px"><span>Brightness<output id="brightness_o"></output></span><input type="range" id="brightness" min="1" max="100"></label>
 <div class="three" id="levels"><button data-v="30">Low</button><button data-v="60">Normal</button><button data-v="100">Max</button></div>
+<div id="choicebox" hidden><h2 id="choice_n" style="margin:0 0 8px"></h2><div class="three" id="choices" role="group"></div></div>
 <label class="s" id="speedbox"><span><b id="speed_n" style="font-weight:400"></b><output id="speed_o"></output></span><input type="range" id="speed" min="0" max="100"></label>
 <div id="sizebox"><label class="s" style="margin-bottom:8px"><span><b id="size_n" style="font-weight:400"></b><output id="size_o"></output></span><input type="range" id="size"></label>
 <button id="fit" style="margin-bottom:16px">Fit the whole string</button></div>
 <div id="colbox"><h2>Colours</h2><div class="row" id="cols"></div>
 <button id="next" style="margin-top:14px" hidden>Next colour</button>
-<div id="flashbox" style="margin-top:14px"><label class="ck"><input type="checkbox" id="flash"> Flash</label>
+<div id="flashbox" style="margin-top:14px"><label class="ck" id="flashck"><input type="checkbox" id="flash"> Flash</label>
 <div id="secbox" class="row"><label for="second">Second colour</label><span class="sw"><input type="color" id="second"></span><button id="black">Black (off)</button></div></div>
 <button id="defaults" style="margin-top:14px">Reset to default colours</button></div>
 </section>
@@ -308,11 +308,16 @@ function build(){
   }));
 }
 // What the slider changes in this pattern, and how fast that is.
-const speeds=p=>p.speed&&(!p.flash||st.flash);
+// A pattern with modes can have a speed for each, kept apart.
+const spd=(p,c)=>p.speeds?p.speeds[c||p.choices[0][0]]:p.speed;
+// Solid's Flash is one of its modes; another pattern's is a switch.
+const flashMode=p=>!!(p.choices&&p.choices.some(c=>c[0]==='flash'));
+const speeds=p=>spd(p,st.choice)&&(!p.flash||flashMode(p)||st.flash);
+const sized=(p,c)=>p.size&&(!p.size_for||p.size_for.includes(c||p.choices[0][0]));
 function drawSpeed(){
-  const p=pat(),k=2**((st.speed-50)/25);$('speedbox').hidden=!speeds(p);if(!speeds(p))return;
-  const s=p.speed[1]/1000/k;$('speed_n').textContent=p.speed[0];
-  setv('speed',st.speed,p.speed[1]?'every '+(s<10?s.toFixed(1):Math.round(s))+' s':k.toFixed(k<1?2:1)+'× normal');
+  const p=pat(),k=2**((st.speed-50)/25),sp=spd(p,st.choice);$('speedbox').hidden=!speeds(p);if(!speeds(p))return;
+  const s=sp[1]/1000/k;$('speed_n').textContent=sp[0];
+  setv('speed',st.speed,sp[1]?'every '+(s<1?s.toFixed(2):s<10?s.toFixed(1):Math.round(s))+' s':k.toFixed(k<1?2:1)+'× normal');
 }
 function setv(id,v,text){if(document.activeElement!==$(id)||!dragging)$(id).value=v;$(id+'_o').textContent=text}
 function draw(){
@@ -321,11 +326,11 @@ function draw(){
   setv('brightness',st.brightness,st.brightness+'%');drawSpeed();
   for(const b of $('levels').children)b.setAttribute('aria-pressed',+b.dataset.v===st.brightness);
   const p=pat();
-  $('sizebox').hidden=!p.size;
-  if(p.size){const s=st.size||p.size[0];$('size_n').textContent=p.size_name;$('size').min=p.size[1];$('size').max=Math.min(p.size[2],Math.max(100,Math.round(length()*2)));setv('size',s,(s/10).toFixed(1)+' m'+(single()&&cfg.spacing_mm?', '+Math.round(s*100/cfg.spacing_mm)+' LEDs':''))}
-  $('choices').hidden=!p.choices;
-  if(p.choices){$('choices').setAttribute('aria-label',p.choice_name);$('choices').replaceChildren(...p.choices.map(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.setAttribute('aria-pressed',k===(st.choice||p.choices[0][0]));b.onclick=()=>{send({choice:k});$('choices').querySelector('[data-k='+k+']').focus()};return b}))}
-  $('flashbox').hidden=!p.flash;$('flash').checked=!!st.flash;$('secbox').hidden=!st.flash;
+  $('sizebox').hidden=!sized(p,st.choice);
+  if(sized(p,st.choice)){const s=st.size||p.size[0];$('size_n').textContent=p.size_name;$('size').min=p.size[1];$('size').max=Math.min(p.size[2],Math.max(100,Math.round(length()*2)));setv('size',s,(s/10).toFixed(1)+' m'+(single()&&cfg.spacing_mm?', '+Math.round(s*100/cfg.spacing_mm)+' LEDs':''))}
+  $('choicebox').hidden=!p.choices;
+  if(p.choices){$('choice_n').textContent=p.choice_name;$('choices').setAttribute('aria-label',p.choice_name);$('choices').replaceChildren(...p.choices.map(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.setAttribute('aria-pressed',k===(st.choice||p.choices[0][0]));b.onclick=()=>{send({choice:k});$('choices').querySelector('[data-k='+k+']').focus()};return b}))}
+  $('flashbox').hidden=!p.flash||(flashMode(p)&&!st.flash);$('flashck').hidden=flashMode(p);$('flash').checked=!!st.flash;$('secbox').hidden=!st.flash;
   if(document.activeElement!==$('second'))$('second').value=st.second||'#000000';
   drawCols(p);
 }
@@ -843,16 +848,17 @@ function mins(e){if(e.at==='time')return e.min;const s=e.at==='sunset'?sch.sunse
 function evBox(e){
   const box=document.createElement('div');box.className='ev';box.look={...(e.look||{})};
   box.innerHTML='<h3><span></span><button type="button" class="x">Remove</button></h3><div class="row"><select class="do" aria-label="Turn on or off"><option value="on">Turn on</option><option value="off">Turn off</option></select><select class="w" aria-label="When"></select><input type="date" class="d" aria-label="Date"><input type="time" class="t" aria-label="Time"><label class="ml"><input type="number" class="m" min="1" max="360"> minutes</label></div><p class="nd dim" style="margin:6px 0 0" hidden>The next day, after midnight.</p>'
-    +'<div class="show"><div class="f"><label>Pattern</label><select class="p" aria-label="Pattern"></select><label>Brightness (%)</label><input type="number" class="b" min="1" max="100" aria-label="Brightness"><label class="sn">Speed</label><input type="number" class="s" min="0" max="100" aria-label="Speed"></div><button type="button" class="cp"></button><p class="cpd" style="margin:6px 0 0"></p></div>';
+    +'<div class="show"><div class="f"><label>Pattern</label><select class="p" aria-label="Pattern"></select><label class="cn">Mode</label><select class="c" aria-label="Mode"></select><label>Brightness (%)</label><input type="number" class="b" min="1" max="100" aria-label="Brightness"><label class="sn">Speed</label><input type="number" class="s" min="0" max="100" aria-label="Speed"></div><button type="button" class="cp"></button><p class="cpd" style="margin:6px 0 0"></p></div>';
   const q=c=>box.querySelector(c);box.q=q;
   opts(q('.w'),WHEN.map((w,i)=>[i,w[2]]));opts(q('.p'),pats.map(p=>[p.key,p.name]));
   q('.do').value=e.do;const k=WHEN.findIndex(w=>w[0]===e.at&&(e.at==='time'||w[1]===Math.sign(e.min)));q('.w').value=k<0?0:k;
   q('.t').value=e.at==='time'?two(Math.floor(e.min/60))+':'+two(e.min%60):'18:00';q('.m').value=e.at!=='time'&&e.min?Math.abs(e.min):30;q('.d').value=e.date||'';
   const look=e.look||{pattern:st.pattern||'warm_white',brightness:st.brightness||60,speed:st.speed??50};
-  q('.p').value=look.pattern;q('.b').value=look.brightness||60;q('.s').value=look.speed??50;
+  q('.p').value=look.pattern;q('.b').value=look.brightness||60;q('.s').value=look.speed??50;box.choice=look.choice;
   q('.x').onclick=()=>{box.remove();paintEv()};
-  q('.p').onchange=()=>{box.look={};q('.cpd').textContent='';paintEv()};
-  q('.cp').onclick=()=>{box.look=JSON.parse(JSON.stringify(st));delete box.look.on;if(!(box.look.colours||[]).length)delete box.look.colours;q('.p').value=st.pattern;q('.b').value=st.brightness;q('.s').value=st.speed;q('.cpd').textContent='Copied, with its colours.';paintEv()};
+  q('.p').onchange=()=>{box.look={};box.choice=null;q('.cpd').textContent='';paintEv()};
+  q('.c').onchange=()=>{box.choice=q('.c').value;paintEv()};
+  q('.cp').onclick=()=>{box.look=JSON.parse(JSON.stringify(st));delete box.look.on;if(!(box.look.colours||[]).length)delete box.look.colours;q('.p').value=st.pattern;q('.b').value=st.brightness;q('.s').value=st.speed;box.choice=st.choice;q('.cpd').textContent='Copied, with its colours.';paintEv()};
   for(const c of ['.do','.t','.m','.d'])q(c).oninput=paintEv;
   q('.w').onchange=()=>{paintEv();if(q('.w').value>0&&sch.place.lat===undefined)ssay('Set your location first, to use sunset or sunrise: it is under Settings, Web server settings',true)};
   return box;
@@ -863,7 +869,7 @@ function getEv(box){
   e.do=q('.do').value;
   if($('sonce').checked&&q('.d').value)e.date=q('.d').value;
   if(e.do==='on'){const p=pats.find(p=>p.key===q('.p').value);
-    e.look={...(p.colours.length?{colours:p.colours}:{}),...(p.size?{size:p.size[0]}:{}),...(p.choices?{choice:p.choices[0][0]}:{}),...(p.pick?{pick:0}:{}),...(p.flash?{flash:false,second:'#000000'}:{}),...box.look,pattern:p.key,brightness:+q('.b').value,speed:+q('.s').value}}
+    e.look={...(p.colours.length?{colours:p.colours}:{}),...(p.size?{size:p.size[0]}:{}),...(p.choices?{choice:p.choices[0][0]}:{}),...(p.pick?{pick:0}:{}),...(p.flash?{flash:false,second:'#000000'}:{}),...box.look,...(p.choices?{choice:q('.c').value||p.choices[0][0]}:{}),pattern:p.key,brightness:+q('.b').value,speed:+q('.s').value}}
   return e;
 }
 const boxes=()=>[...$('sevs').children];
@@ -874,7 +880,10 @@ function paintEv(){
     q('h3 span').textContent='Event '+(i+1);q('.x').hidden=all.length<2;
     q('.t').hidden=w[0]!=='time';q('.ml').hidden=w[0]==='time'||!w[1];q('.d').hidden=!once;
     q('.show').hidden=e.do!=='on';
-    const p=pats.find(p=>p.key===q('.p').value)||{},sp=p.speed&&(!p.flash||box.look.flash);q('.s').hidden=q('.sn').hidden=!sp;if(sp)q('.sn').textContent=p.speed[0]+' (0 to 100)';
+    const p=pats.find(p=>p.key===q('.p').value)||{};
+    q('.c').hidden=q('.cn').hidden=!p.choices;
+    if(p.choices){if(q('.c').dataset.p!==p.key){opts(q('.c'),p.choices);q('.c').dataset.p=p.key}q('.c').value=box.choice||p.choices[0][0];q('.cn').textContent=p.choice_name}
+    const sp=spd(p,p.choices&&q('.c').value)&&(!p.flash||flashMode(p)||box.look.flash);q('.s').hidden=q('.sn').hidden=!sp;if(sp)q('.sn').textContent=spd(p,p.choices&&q('.c').value)[0]+' (0 to 100)';
     q('.cp').textContent='Copy what '+$('title').textContent+' is showing now';
     q('.nd').hidden=!(prev&&!once&&mins(e)<=mins(prev));prev=e;
   });

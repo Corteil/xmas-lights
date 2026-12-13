@@ -151,7 +151,7 @@ class Together(unittest.IsolatedAsyncioTestCase):
         path = "/api/boards/%s/state" % b.id
         await asyncio.gather(*[self.call(a, path, {"speed": v}) for v in range(0, 41)])
         await asyncio.sleep(0.2)
-        self.assertEqual(b.app.state.data["speed"], 40)
+        self.assertEqual(b.app.state.current()["speed"], 40)
 
     async def test_server_moves_and_groups_are_kept(self):
         a, b, c = self.make(3)

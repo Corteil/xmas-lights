@@ -42,7 +42,7 @@ if not board.small():
     import server
     loading()
 
-VERSION = "0.9.16"
+VERSION = "0.9.17"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000
@@ -241,8 +241,9 @@ class App:
             return
         if self.draw is None:
             self.draw = self.state.make(L.n, self.cfg["spacing_mm"])
-            fixed = not hasattr(patterns.load(self.state.data["pattern"]), "SPEED")
-            self.factor = 256 if fixed else patterns.speed_factor(self.state.data["speed"])
+            now = self.state.current()
+            fixed = patterns.speed_of(patterns.load(now["pattern"]), now.get("choice")) is None
+            self.factor = 256 if fixed else patterns.speed_factor(now["speed"])
         self.draw(L.buf, patterns.scaled(self.clock(), self.factor))
         L.show(self.state.data["brightness"])
 

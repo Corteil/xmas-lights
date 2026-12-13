@@ -81,11 +81,14 @@ class Patterns(unittest.TestCase):
     def test_speed_is_explained(self):
         for key in patterns.ORDER:
             m = patterns.load(key)
-            if key in ("warm_white", "quake", "cheerlights"):
-                self.assertFalse(hasattr(m, "SPEED"))
+            if key in ("warm_white", "quake", "cheerlights", "solid"):
+                self.assertIsNone(patterns.speed_of(m))     # the first mode: steady
                 continue
-            name, ms = m.SPEED
-            self.assertTrue(name and ms >= 0)
+            for c in getattr(m, "CHOICES", ((None,),)):
+                got = patterns.speed_of(m, c[0])
+                if got:
+                    name, ms = got
+                    self.assertTrue(name and ms >= 0)
 
     def test_red_green_alternates_and_swaps(self):
         g, r = (0, 255, 0), (255, 0, 0)
@@ -130,7 +133,7 @@ class Patterns(unittest.TestCase):
                 last = now
             return out
         black, white = (0, 0, 0), (255, 255, 255)
-        for draw in (patterns.make("lightning", 50), patterns.make("solid", 50, [white], None, 100, black)):
+        for draw in (patterns.make("lightning", 50), patterns.make("solid", 50, [white], None, 100, black, "flash")):
             times = on_times(draw)
             self.assertTrue(any(times))
             for one in times:
@@ -143,7 +146,7 @@ class Patterns(unittest.TestCase):
         self.assertNotIn("quake", patterns.load("party").SHOWS["all"])
 
     def test_solid_flashes_to_the_second_colour(self):
-        draw, buf = patterns.make("solid", 2, [(9, 8, 7)], None, 100, (1, 2, 3)), bytearray(6)
+        draw, buf = patterns.make("solid", 2, [(9, 8, 7)], None, 100, (1, 2, 3), "flash"), bytearray(6)
         for t, want in ((0, (9, 8, 7)), (999, (9, 8, 7)), (1000, (1, 2, 3)), (1999, (1, 2, 3)), (2000, (9, 8, 7))):
             draw(buf, t)
             self.assertEqual(bytes(buf), bytes(want * 2))
