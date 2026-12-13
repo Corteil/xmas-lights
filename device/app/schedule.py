@@ -1,19 +1,22 @@
 """Schedules: checks on them, when each one runs, and running them.
 
-A schedule looks like this, with minutes counted from midnight, or from sunset
-or sunrise (minus is before):
+A schedule is a list of events, each turning the lights on (with a look) or
+off, with minutes counted from midnight, or from sunset or sunrise (minus is
+before):
 
 {"id": 1, "use": true, "who": ["all"], "days": [0, 1, 2, 3, 4, 5, 6],
- "dates": ["12-01", "01-06"], "start": {"at": "sunset", "min": -15},
- "end": {"at": "time", "min": 1380}, "look": {"pattern": "tree", ...}}
+ "dates": ["12-01", "01-06"],
+ "events": [{"do": "on", "at": "sunset", "min": -15, "look": {"pattern": "tree"}},
+            {"do": "off", "at": "time", "min": 1380}]}
 
-"first" says what happens at "start": "on" (the default) puts the look on,
-"off" switches the lights off, and then "end" does the other.
-"end" can be None: then the lights stay as "start" left them, until changed by
-hand or by another schedule. So {"first": "off", "end": None} only switches off.
-An "end" at or before "start" on the clock is the next day.
-Either time can have a "date": "2026-12-24". A schedule whose start has a date
-runs once, on that date, and its days and dates are not used.
+The events happen in order: one at or before the one above it on the clock is
+the next day. A schedule whose first event has a "date": "2026-12-24" runs once,
+from that date, and its days and dates are not used; its other events may have
+dates too, or follow on from the one above.
+
+Schedules from 0.9.12 and before have "first", "start", "end" and "look"
+instead of events: events() reads them. The server still writes those too, made
+from the first two events, for boards that have not updated yet.
 """
 import json
 import os
@@ -22,7 +25,8 @@ import when
 
 AT = ("time", "sunset", "sunrise")
 MOST = 20
-STAY = 60           # seconds a schedule with no off time counts as running
+EVENTS = 6
+STAY = 60           # seconds a schedule with one event counts as running
 
 
 def month_day(text):
@@ -49,9 +53,26 @@ def full_date(text):
     return when.day_number(y, m, d)
 
 
+def events(s):
+    """The events of a schedule, old or new."""
+    ev = s.get("events")
+    if ev is not None:
+        return ev
+    first = s.get("first", "on")
+    other = "off" if first == "on" else "on"
+    out = []
+    for way, t in ((first, s.get("start")), (other, s.get("end"))):
+        if t:
+            e = dict(t, do=way)
+            if way == "on":
+                e["look"] = s["look"]
+            out.append(e)
+    return out
+
+
 def dated(s):
-    """The day number a once-only schedule runs on, or None."""
-    d = s["start"].get("date")
+    """The day number a once-only schedule starts on, or None."""
+    d = events(s)[0].get("date")
     return None if d is None else full_date(d)
 
 
@@ -92,65 +113,123 @@ def _at(t, day, place):
     return when.local_to_utc(day, minutes, place)
 
 
-def span(s, day, place):
-    """(on, off) for a schedule starting on this day. One with no off time is
-    "running" for its first minute only, long enough to switch the lights on."""
-    start = _at(s["start"], day, place)
-    if s["end"] is None:
-        return start, start + STAY
-    if s["end"].get("date"):
-        return start, _at(s["end"], full_date(s["end"]["date"]), place)
-    end = _at(s["end"], day, place)
-    if end <= start:
-        end = _at(s["end"], day + 1, place)
-    return start, end
+def times(s, day, place):
+    """When each event happens, for a schedule that starts on this day."""
+    out = []
+    for e in events(s):
+        if e.get("date"):
+            d = full_date(e["date"])
+        elif out:
+            d = when.local_day(out[-1], place)
+        else:
+            d = day
+        u = _at(e, d, place)
+        while out and u <= out[-1] and not e.get("date"):
+            d += 1
+            u = _at(e, d, place)
+        out.append(u)
+    return out
 
 
-def active(schedules, who, groups, place, utc):
-    """(schedule, day it started) for this board now, or None. The latest start wins."""
+_cache = {"place": None, "map": {}}
+BACK = 7            # days looked back for the latest event
+
+
+def _times(s, day, place):
+    """times(), kept: working out sunsets every second is too slow for the Stick."""
+    if _cache["place"] is not place or len(_cache["map"]) > 300:
+        _cache["place"], _cache["map"] = place, {}
+    key = (s.get("id"), s.get("rev"), day)
+    if key[0] is None or key[1] is None:
+        return times(s, day, place)
+    got = _cache["map"].get(key)
+    if got is None:
+        got = _cache["map"][key] = times(s, day, place)
+    return got
+
+
+def runs(s, place, utc):
+    """[(day, times)] of the times it has started lately, and the next."""
+    once = dated(s)
+    if once is not None:
+        return [(once, _times(s, once, place))]
     today = when.local_day(utc, place)
-    best, found = None, None
+    return [(d, _times(s, d, place)) for d in range(today - BACK, today + 2) if runs_on(s, d)]
+
+
+def running(ts, utc):
+    """Is it between its first and last event? One with a single event counts as
+    running for its first minute, long enough to do it."""
+    return ts[0] <= utc < (ts[-1] if len(ts) > 1 else ts[0] + STAY)
+
+
+def latest(schedules, who, groups, place, utc):
+    """Which event the lights on this board should follow now:
+    (utc of the event, schedule, day, index, times, running) or None.
+
+    While schedules are running (between their first and last event), the one
+    that started last is in charge, at its latest event; of two that started at
+    the same moment, the later in the list. When none is running, it is the end
+    of the one that ended last."""
+    best = found = None
+    ended = done = None
     for k, s in enumerate(schedules):
         if not s["use"] or not covers(s, who, groups):
             continue
-        once = dated(s)
-        for day in ((once,) if once is not None else (today - 1, today, today + 1)):
-            if runs_on(s, day):
-                start, end = span(s, day, place)
-                if start <= utc < end and (best is None or (start, k) > best):
-                    best, found = (start, k), (s, day)
-    return found
+        for day, ts in runs(s, place, utc):
+            if running(ts, utc):
+                if best is None or (ts[0], k) > best:
+                    i = max(j for j, u in enumerate(ts) if u <= utc)
+                    best, found = (ts[0], k), (ts[i], s, day, i, ts, True)
+            elif ts[-1] <= utc and utc - ts[-1] < BACK * 86400:
+                if ended is None or (ts[-1], k) > ended:
+                    ended, done = (ts[-1], k), (ts[-1], s, day, len(ts) - 1, ts, False)
+    return found or done
 
 
 def upcoming(s, place, utc):
-    """(on, off) that is running or comes next, or None. off is None for a
-    schedule with no off time."""
-    today = when.local_day(utc, place)
+    """For the web page: {"last": [utc, index], "next": [utc, index], "on": running},
+    last and next None when there is none."""
+    last = nxt = None
+    on = False
     once = dated(s)
-    for day in ([once] if once is not None else range(today - 1, today + 367)):
-        if runs_on(s, day):
-            start, end = span(s, day, place)
-            if end > utc:
-                return start, None if s["end"] is None else end
-    return None
+    today = when.local_day(utc, place)
+    days = [once] if once is not None else range(today - BACK, today + 367)
+    for day in days:
+        if not runs_on(s, day):
+            continue
+        ts = _times(s, day, place) if day <= today + 1 else times(s, day, place)
+        for i, u in enumerate(ts):
+            if u <= utc:
+                if last is None or u >= last[0]:
+                    last = [u, i]
+            elif nxt is None or u < nxt[0]:
+                nxt = [u, i]
+        on = on or running(ts, utc)
+        if nxt is not None and day > today + 1:
+            break
+    return {"last": last, "next": nxt, "on": on}
 
 
-def turn(s, way):
-    return dict(s["look"], on=True) if way == "on" else {"on": False}
+def turn(e):
+    return dict(e["look"], on=True) if e["do"] == "on" else {"on": False}
 
 
 class Runner:
-    """Acts only when a schedule starts or ends, so changes by hand last until then."""
+    """Acts only when an event happens, so changes by hand last until the next one."""
 
     def __init__(self, app, path):
         self.app = app
         self.path = path
-        self.last = None            # [id, day, rev] of the schedule last acted on
+        # [id, day, index, rev, utc] of the event last acted on; "old" from 0.9.12
+        self.last = None
         try:
             with open(path) as f:
                 last = json.load(f)
-            if isinstance(last, list) and len(last) == 3:
+            if isinstance(last, list) and len(last) == 5:
                 self.last = last
+            elif isinstance(last, list) and len(last) == 3:
+                self.last = "old"
         except (OSError, ValueError):
             pass
 
@@ -159,21 +238,26 @@ class Runner:
         if utc is None:
             return
         lists = app.fleet.shared
-        schedules, groups = lists.get("schedules"), lists.get("groups")
-        now = active(schedules, app.id, groups, lists.get("place"), utc)
-        key = [now[0]["id"], now[1], now[0]["rev"]] if now else None
-        if key == self.last:
+        found = latest(lists.get("schedules"), app.id, lists.get("groups"), lists.get("place"), utc)
+        key = None
+        if found:
+            u, s, day, i, ts, live = found
+            key = [s["id"], day, i, s.get("rev"), u]
+        last = self.last
+        if key == last:
             return
-        if now:
-            change = turn(now[0], now[0].get("first", "on"))
-        else:
-            # It has ended: the other way round. But if it was deleted, switched off,
-            # no longer for this board or has no end, leave the lights as they are.
-            change = None
-            for s in schedules:
-                if (s["id"] == self.last[0] and s["use"] and s["end"] is not None
-                        and covers(s, app.id, groups)):
-                    change = turn(s, "off" if s.get("first", "on") == "on" else "on")
+        change = None
+        if found and last != "old":
+            e = events(s)[i]
+            if last and last[:3] == key[:3]:
+                # the same event, edited: again if it is still running
+                act = live
+            else:
+                # one that has happened since, or one in a schedule that is running
+                # now; not the old end of one that a delete or a new schedule brings back
+                act = (last is not None and u > last[4]) or live
+            if act:
+                change = turn(e)
         self.last = key
         if change:
             try:

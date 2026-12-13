@@ -86,13 +86,15 @@ class Dates(unittest.TestCase):
         north = {"lat": 69.6, "lon": 19.0, "shifts": shifts("Europe/Oslo", years=2)}
         day = when.day_number(2026, 12, 21)
         self.assertIsNone(when.sun(day, north, True))
-        start, end = schedule.span(make(start={"at": "sunset", "min": -30}), day, north)
+        start, end = schedule.times(make(start={"at": "sunset", "min": -30}), day, north)
         self.assertTrue(0 < end - start < 86400)
 
 
 class Times(unittest.TestCase):
     def on(self, s, *t, place=None):
-        return schedule.active([s] if isinstance(s, dict) else s, "me", [], place or {}, uk(*t)) is not None
+        """Is a schedule running: between its first and last event."""
+        found = schedule.latest([s] if isinstance(s, dict) else s, "me", [], place or {}, uk(*t))
+        return bool(found and found[5])
 
     def test_plain_evening(self):
         s = make()
@@ -120,14 +122,14 @@ class Times(unittest.TestCase):
         self.assertTrue(self.on(s, 2026, 12, 13, 0, 0))
         self.assertTrue(self.on(s, 2026, 12, 13, 1, 59))
         self.assertFalse(self.on(s, 2026, 12, 13, 2, 0))
-        start, end = schedule.span(make(start=at(18), end=at(18)), when.day_number(2026, 12, 12), {})
+        start, end = schedule.times(make(start=at(18), end=at(18)), when.day_number(2026, 12, 12), {})
         self.assertEqual(end - start, 24 * 3600)
 
     def test_no_off_time(self):
         s = make(end=None)
         self.assertTrue(self.on(s, 2026, 12, 12, 18, 0))
         self.assertFalse(self.on(s, 2026, 12, 12, 18, 1))      # it has done its job by then
-        self.assertEqual(schedule.upcoming(s, {}, uk(2026, 12, 12, 12)), (uk(2026, 12, 12, 18), None))
+        self.assertEqual(schedule.upcoming(s, {}, uk(2026, 12, 12, 12))["next"], [uk(2026, 12, 12, 18), 0])
 
     def test_once_on_set_dates(self):
         s = make(start=dict(at(18), date="2026-12-24"), end=dict(at(1), date="2026-12-26"), days=[0])
@@ -136,8 +138,9 @@ class Times(unittest.TestCase):
             self.assertTrue(self.on(s, *d), d)                 # whatever the days say
         self.assertFalse(self.on(s, 2026, 12, 26, 1))
         self.assertFalse(self.on(s, 2027, 12, 24, 19))         # once only
-        self.assertEqual(schedule.upcoming(s, {}, uk(2026, 12, 1)), (uk(2026, 12, 24, 18), uk(2026, 12, 26, 1)))
-        self.assertIsNone(schedule.upcoming(s, {}, uk(2026, 12, 27)))
+        self.assertEqual(schedule.upcoming(s, {}, uk(2026, 12, 1)), {"last": None, "next": [uk(2026, 12, 24, 18), 0], "on": False})
+        self.assertEqual(schedule.upcoming(s, {}, uk(2026, 12, 25)), {"last": [uk(2026, 12, 24, 18), 0], "next": [uk(2026, 12, 26, 1), 1], "on": True})
+        self.assertIsNone(schedule.upcoming(s, {}, uk(2026, 12, 27))["next"])
         short = make(start=dict(at(22), date="2026-12-31"), end=at(1))     # no date on the second: next 01:00
         self.assertTrue(self.on(short, 2027, 1, 1, 0, 30))
         self.assertFalse(self.on(short, 2027, 1, 1, 1))
@@ -147,7 +150,7 @@ class Times(unittest.TestCase):
         for d in ((2026, 3, 28), (2026, 3, 29), (2026, 10, 24), (2026, 10, 25)):
             self.assertTrue(self.on(s, *d, 18, 1))
             self.assertFalse(self.on(s, *d, 17, 59))
-        start, end = schedule.span(make(end=at(8)), when.day_number(2026, 10, 24), {})
+        start, end = schedule.times(make(end=at(8)), when.day_number(2026, 10, 24), {})
         self.assertEqual(end - start, 15 * 3600)       # 18:00 to 08:00, plus the extra hour
 
     def test_before_and_after_sunset(self):
@@ -155,9 +158,9 @@ class Times(unittest.TestCase):
         down = when.sun(day, LONDON, True)
         for minutes in (-45, 0, 30):
             s = make(start={"at": "sunset", "min": minutes})
-            self.assertEqual(schedule.span(s, day, LONDON)[0], down + minutes * 60)
+            self.assertEqual(schedule.times(s, day, LONDON)[0], down + minutes * 60)
         until = make(start=at(22), end={"at": "sunrise", "min": -10})
-        self.assertEqual(schedule.span(until, day, LONDON)[1], when.sun(day + 1, LONDON, False) - 600)
+        self.assertEqual(schedule.times(until, day, LONDON)[1], when.sun(day + 1, LONDON, False) - 600)
 
     def test_sunset_far_from_greenwich(self):
         for tz, lat, lon in (("America/Los_Angeles", 34.07, -118.4), ("Australia/Sydney", -33.9, 151.2),
@@ -171,14 +174,14 @@ class Times(unittest.TestCase):
     def test_latest_start_wins(self):
         a, b = make(id=1), make(id=2, start=at(20), end=at(21))
         def which(h):
-            return schedule.active([a, b], "me", [], {}, uk(2026, 12, 12, h, 30))[0]["id"]
+            return schedule.latest([a, b], "me", [], {}, uk(2026, 12, 12, h, 30))[1]["id"]
         self.assertEqual([which(h) for h in (19, 20, 21)], [1, 2, 1])
 
     def test_upcoming(self):
         s = make(dates=["12-01", "12-31"], days=[0])
-        start, _ = schedule.upcoming(s, {}, uk(2027, 1, 5))
+        start, _ = schedule.upcoming(s, {}, uk(2027, 1, 5))["next"]
         self.assertEqual(dt.datetime.fromtimestamp(start, UK), dt.datetime(2027, 12, 6, 18, tzinfo=UK))
-        self.assertIsNone(schedule.upcoming(make(dates=["02-29", "02-29"]), {}, uk(2026, 5, 1)))
+        self.assertIsNone(schedule.upcoming(make(dates=["02-29", "02-29"]), {}, uk(2026, 5, 1))["next"])
 
     def test_refusals(self):
         def check(place={}, **k):
@@ -188,7 +191,6 @@ class Times(unittest.TestCase):
         self.assertEqual(check()[0]["first"], "on")
         check(start=dict(at(18), date="2026-12-24"), end=dict(at(1), date="2026-12-26"))
         for bad in (dict(first="maybe"), dict(start=dict(at(18), date="2026-12-32")), dict(start=dict(at(18), date="24/12/2026")),
-                    dict(end=dict(at(1), date="2026-12-26")),
                     dict(start=dict(at(18), date="2026-12-24"), end=dict(at(17), date="2026-12-24")),
                     dict(who=[]), dict(who=["nope"]), dict(who=[[]]), dict(days=[]), dict(days=[7]), dict(days=3),
                     dict(dates=["12-32", "01-01"]), dict(dates=["1-1", "2-2"]), dict(dates=["12-01"]),
@@ -384,7 +386,7 @@ class Running(unittest.IsolatedAsyncioTestCase):
         self.go(2026, 12, 12, 19, 1)
         self.assertEqual(self.now(), [(True, "tree")])       # starts at once
         s = self.boards[0].app.fleet.shared.get("schedules")[0]
-        await self.save(dict(s, look={"pattern": "snow"}))
+        await self.save(dict(s, events=[dict(s["events"][0], look={"pattern": "snow"}), s["events"][1]]))
         self.go(2026, 12, 12, 19, 2)
         self.assertEqual(self.now(), [(True, "snow")])
         await self.save()                                   # deleted: lights stay as they are
@@ -424,7 +426,7 @@ class Running(unittest.IsolatedAsyncioTestCase):
         await api.handle(f, "POST", "/api/place", dict(LONDON, name="London", tz="Europe/London", shifts=[[0, 0]]))
         await self.save(make(start={"at": "sunset", "min": -30}))
         o = (await api.handle(f, "GET", "/api/schedules", None))[1]
-        self.assertEqual(o["list"][0]["next"][0], o["sunset"] - 1800)
+        self.assertEqual(o["list"][0]["soon"]["next"][0], o["sunset"] - 1800)
         self.assertNotIn("shifts", o["place"])
 
 

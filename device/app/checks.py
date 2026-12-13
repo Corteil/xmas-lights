@@ -1,5 +1,5 @@
 """Checks on what the web page sends, before the server keeps it."""
-from schedule import AT, MOST, full_date, month_day, span
+from schedule import AT, EVENTS, MOST, events, full_date, month_day, times
 from state import State
 
 
@@ -16,6 +16,43 @@ def _moment(t, place):
     if t.get("date") is not None:
         full_date(t["date"])
         out["date"] = t["date"]
+    return out
+
+
+def _look(look):
+    if not isinstance(look, dict) or "pattern" not in look:
+        raise ValueError("choose a pattern")
+    look = {k: look[k] for k in ("pattern", "brightness", "speed", "colours", "size", "pick",
+                                 "flash", "second", "choice")
+            if look.get(k) is not None}
+    State(None).change(look)        # the same checks as any other change
+    return look
+
+
+def _bare(e):
+    return {k: e[k] for k in ("at", "min", "date") if k in e}
+
+
+def _events(s, place):
+    """The events of a schedule from the app, checked. Old ones, with a start and
+    an end, are turned into events."""
+    evs = s.get("events") if "events" in s else events(s) if s.get("start") else None
+    if not isinstance(evs, list) or not evs:
+        raise ValueError("a schedule needs a time")
+    if len(evs) > EVENTS:
+        raise ValueError("a schedule can have up to %d events" % EVENTS)
+    once = isinstance(evs[0], dict) and evs[0].get("date") is not None
+    out = []
+    for e in evs:
+        if not isinstance(e, dict) or e.get("do") not in ("on", "off"):
+            raise ValueError("an event turns the lights on or off")
+        t = _moment(e, place)
+        if not once:
+            t.pop("date", None)
+        t["do"] = e["do"]
+        if e["do"] == "on":
+            t["look"] = _look(e.get("look"))
+        out.append(t)
     return out
 
 
@@ -51,25 +88,18 @@ def check_schedules(new, old, ver, place, boards, groups):
                 raise ValueError("give a first and a last date")
             for d in dates:
                 month_day(d)
-        look = s.get("look")
-        if not isinstance(look, dict) or "pattern" not in look:
-            raise ValueError("choose a pattern")
-        look = {k: look[k] for k in ("pattern", "brightness", "speed", "colours", "size", "pick",
-                                     "flash", "second", "choice")
-                if look.get(k) is not None}
-        State(None).change(look)        # the same checks as any other change
-        first = s.get("first", "on")
-        if first not in ("on", "off"):
-            raise ValueError("a schedule turns the lights on or off first")
-        item = {"id": sid, "use": s.get("use") is not False, "who": who, "first": first,
-                "days": sorted(set(days)), "dates": dates, "start": _moment(s.get("start"), place),
-                "end": None if s.get("end") is None else _moment(s["end"], place), "look": look}
-        if item["end"] and "date" in item["end"]:
-            if "date" not in item["start"]:
-                raise ValueError("give the first time a date too")
-            on, off = span(item, full_date(item["start"]["date"]), place)
-            if off <= on:
-                raise ValueError("the second time is before the first")
+        evs = _events(s, place)
+        item = {"id": sid, "use": s.get("use") is not False, "who": who,
+                "days": sorted(set(days)), "dates": dates, "events": evs}
+        if "date" in evs[0]:
+            u = times(item, full_date(evs[0]["date"]), place)
+            if any(b <= a for a, b in zip(u, u[1:])):
+                raise ValueError("an event is before the one above it")
+        # for boards still on 0.9.12 or before, which know two times only
+        old = evs[:1] + [e for e in evs if e["do"] != evs[0]["do"]][:1]
+        on = [e for e in evs if e["do"] == "on"]
+        item.update(first=evs[0]["do"], start=_bare(old[0]), end=_bare(old[1]) if len(old) > 1 else None,
+                    look=on[0]["look"] if on else {"pattern": "warm_white"})
         was = before.get(sid)
         item["rev"] = was["rev"] if was and all(was.get(k) == item[k] for k in item) else ver
         out.append(item)

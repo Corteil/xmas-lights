@@ -295,7 +295,9 @@ class Server(fleet.Fleet):
                 out["sunset"] = when.sun(today, place, True)
                 out["sunrise"] = when.sun(today, place, False)
             for s in rows:
-                s["next"] = schedule.upcoming(s, place, utc)
+                s["soon"] = schedule.upcoming(s, place, utc)
+        for s in rows:
+            s["events"] = schedule.events(s)
         return out
 
     def forget(self, who):

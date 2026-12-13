@@ -14,7 +14,7 @@ class Events:
         self.rows = []              # [utc or None, our ms, text]
         self.unsaved = False
         self._saved = 0
-        self._running = None        # ids of the schedules on now
+        self._running = None        # the time it last looked at the schedules
         if path:
             try:
                 with open(path) as f:
@@ -45,7 +45,7 @@ class Events:
             os.rename(self.path + ".new", self.path)
 
     def tick(self):
-        """Notes schedules starting and ending. Called every second or so."""
+        """Notes schedule events as they happen. Called every second or so."""
         app = self.app
         if self.path and self.unsaved and app.ms() - self._saved > 60000:
             self._saved = app.ms()
@@ -56,24 +56,15 @@ class Events:
             return
         lists = app.fleet.shared
         place = lists.get("place")
-        today = when.local_day(utc, place)
-        now = {}
-        self._lasting = set()
+        was, self._running = self._running, utc
+        if was is None or not 0 < utc - was < 300:      # just started, or the clock was set
+            return
         for s in lists.get("schedules"):
-            if s["end"] is None:
-                self._lasting.add(s["id"])      # it never "ends"
-            if s["use"]:
-                once = schedule.dated(s)
-                for day in ((once,) if once is not None else (today - 1, today, today + 1)):
-                    if schedule.runs_on(s, day):
-                        start, end = schedule.span(s, day, place)
-                        if start <= utc < end:
-                            now[s["id"]] = ", ".join(app.fleet.name_of(w) for w in s["who"])
-        if self._running is not None:
-            for k in now:
-                if k not in self._running:
-                    self.add("Schedule started: " + now[k])
-            for k in self._running:
-                if k not in now and k not in self._lasting:
-                    self.add("Schedule ended: " + self._running[k])
-        self._running = now
+            if not s["use"]:
+                continue
+            evs = schedule.events(s)
+            for day, ts in schedule.runs(s, place, utc):
+                for i, u in enumerate(ts):
+                    if was < u <= utc:
+                        self.add("Schedule %s: %s" % ("on" if evs[i]["do"] == "on" else "off",
+                                                      ", ".join(app.fleet.name_of(w) for w in s["who"])))

@@ -46,14 +46,15 @@ when a board needs a look. Press a board's name there for its details and to
 restart it. Settings has two parts: the board's own, and the web server's (which
 board is the server, page name, Alexa, location, password).
 
-A schedule does two things: **First** turns the lights on or off, at a time or
-before or after sunset or sunrise, and **Then** does the other. Then is optional,
-so a schedule can just switch the lights off at 01:00, or switch them on and
-leave them on. Off at 01:00 and on at 06:30 puts the pattern back on in the
-morning. A second time at or before the first is the next day, so 22:00 to 02:00
-runs past midnight, and belongs to the day it started on. Tick **Once, on set
-dates** to give each time its own date, such as on 24 Dec at 18:00 and off
-26 Dec at 01:00; it runs once, and the days are not used.
+A schedule is a list of up to six **events** under **Time and Date**. Each one
+turns the lights on, with its own pattern, or off, at a set time or before or
+after sunset or sunrise. **Add event** adds the next one. An event at or before
+the one above it on the clock is the next day, so on at 22:00 and off at 02:00
+runs past midnight, and belongs to the day it started on. For example: on at
+sunset with Fire, Candy cane at 00:00, off at 01:00. One event is fine too, such
+as just off at 01:00. Tick **Once** to give each event its own date, such as on
+24 Dec at 18:00 and off 26 Dec at 01:00; it runs once, and the days are not used.
+While two schedules run at the same time, the one that started last is in charge.
 
 The password is off until you switch it on. With it on, Echos must be found again
 within 5 minutes ("Alexa, discover devices"); later, press "Let an Echo join"
