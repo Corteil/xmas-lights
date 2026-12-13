@@ -139,3 +139,5 @@ class Net(wifi.Wifi, host.Net):
         self.look()
         await self._which()
         self.ended(good, why)
+        if good:
+            self.app.restart_soon("wifi")         # as the boards do, to start afresh on it

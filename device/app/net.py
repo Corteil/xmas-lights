@@ -22,10 +22,21 @@ class Net(wifi.Wifi):
         self.path = app.root + "/wifi.json"
         self.known = []                 # [name, password], the first choice first
         self.first = None               # the one from secrets.py
+        self.next = app.root + "/wifi_next.json"     # one to try at the next start, once
         try:
             with open(self.path) as f:
                 self.known = [[str(n), str(p)] for n, p in json.load(f)][:wifi.MOST]
         except (OSError, ValueError, TypeError):
+            pass
+        try:
+            with open(self.next) as f:
+                name, word = json.load(f)
+            self.trial = str(name), str(word)
+        except (OSError, ValueError, TypeError):
+            pass
+        try:
+            os.remove(self.next)        # before trying it: never twice
+        except OSError:
             pass
 
     def rename(self, hostname):
@@ -33,6 +44,13 @@ class Net(wifi.Wifi):
         if hostname != self.hostname:
             self.hostname = hostname
             self._again = True
+
+    def leave(self):
+        """Before a restart: or the router thinks we are still there, and sends us away."""
+        try:
+            self.wlan.disconnect()
+        except Exception:
+            pass
 
     def rssi(self):
         try:
@@ -69,7 +87,12 @@ class Net(wifi.Wifi):
         self._keep(rows[:1] + [[ssid, password]] + rows[1:])
 
     def begin(self):
-        self._again = True
+        name, word = self.trial
+        if word is None:
+            word = [k[1] for k in self.all() if k[0] == name][0]
+        with open(self.next, "w") as f:
+            json.dump([name, word], f)
+        self.app.restart_soon("wifi")
 
     async def look_round(self):
         # takes two or three seconds, and the lights wait for it
@@ -104,12 +127,20 @@ class Net(wifi.Wifi):
             name, word = rows[turn]
             if trial:
                 name, word = trial
-                if word is None:
-                    word = [k[1] for k in rows if k[0] == name][0]
             network.hostname(self.hostname)
             self.wlan.active(True)
             self.wlan.config(pm=network.WLAN.PM_NONE)   # power saving gave 3 s delays
             result = await self._join(name, word)
+            if trial and result != ONLINE:
+                # the first try after a start often fails, though all is well
+                for _ in range(2):
+                    self.wlan.disconnect()
+                    await asyncio.sleep(2)
+                    again = await self._join(name, word)
+                    if again == ONLINE or result != BAD_PASSWORD:
+                        result = again
+                    if again == ONLINE:
+                        break
             self.status = result
             if result == ONLINE:
                 self.ip = self.wlan.ifconfig()[0]

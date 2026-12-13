@@ -13,7 +13,7 @@ from link import EVERYONE, Link
 from shared import SECRET, SETTINGS, Shared, check_groups, check_place, check_settings
 
 WHY = {"power": " (power came on)", "froze": ": it had stopped working", "error": " after an error",
-       "update": " for an update", "asked": ", as asked"}
+       "update": " for an update", "asked": ", as asked", "wifi": " to change its Wi-Fi"}
 CALL = 5000             # ms between calls, and between reports
 GONE = 16000            # ms without a word before a board counts as offline
 LOOK = ("pattern", "colours", "size", "pick", "flash", "second", "choice")

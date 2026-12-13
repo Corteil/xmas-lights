@@ -18,7 +18,7 @@ class WLAN:
     PM_NONE = 0
 
     def __init__(self, sock=None):
-        self.on, self.state, self.sock = None, 0, sock
+        self.on, self.state, self.sock, self.cold = None, 0, sock, 0
 
     def active(self, on):
         pass
@@ -28,6 +28,10 @@ class WLAN:
 
     def connect(self, ssid, password):
         have = AIR.get(ssid)
+        if self.cold:
+            self.cold -= 1                  # as the real one does after a restart
+            self.on, self.state = None, -1
+            return
         self.on, self.state = (None, -2) if not have else (None, -3) if (password or "") != have[0] else (ssid, 3)
         if self.sock:
             self.sock.on = bool(self.on and have[2])
@@ -92,10 +96,11 @@ class Boards(unittest.IsolatedAsyncioTestCase):
         self.net = pretend.Network()
         self.boards = [pretend.Board(self.net, k + 1, name=n, role="client" if k else "server")
                        for k, n in enumerate(("Tree", "Window"))]
-        self.tasks = []
+        self.tasks, self.running, self.resets, self.cold = [], {}, 0, 0
         for b in self.boards:
             b.start(1797000000)
             b.app.updater.key = "the key"
+            b.app.updater.reset = lambda b=b: self.reset(b)
             self.run_net(b)
         self.a, self.b = [b.app for b in self.boards]
         await self.until(lambda: len(self.a.fleet.boards) == 1 and self.b.net.ssid == "Home")
@@ -103,8 +108,17 @@ class Boards(unittest.IsolatedAsyncioTestCase):
     def run_net(self, b):
         n = b.app.net = net.Net("x", b.app)
         radio = WLAN(b.sock)
+        radio.cold = self.cold
         WAITING.append(radio)           # run() takes it as soon as it starts
-        self.tasks.append(asyncio.create_task(n.run("Home", "home password")))
+        self.running[b] = asyncio.create_task(n.run("Home", "home password"))
+        self.tasks.append(self.running[b])
+
+    def reset(self, b):
+        """What a restart does to the Wi-Fi part: all is forgotten but the files."""
+        self.resets += 1
+        b.sock.on = False
+        self.running[b].cancel()
+        self.run_net(b)
 
     async def asyncTearDown(self):
         for t in self.tasks:
@@ -139,8 +153,10 @@ class Boards(unittest.IsolatedAsyncioTestCase):
         self.assertLess(len((await self.ask(do="look"))["wifi"]["found"]), 10)
 
     async def test_join_keep_and_come_back_after_a_restart(self):
+        self.cold = 2
         await self.ask(do="join", ssid="New", password="new password")
         self.assertEqual(await self.ended(), "Joined New.")
+        self.assertEqual((self.resets, open(self.boards[1].root + "/why").read()), (1, "wifi"))
         self.assertEqual((self.b.net.ssid, self.b.net.names()), ("New", ["New", "Home"]))
         await self.until(lambda: "Window is now on the Wi-Fi New" in [e[1] for e in self.a.events.list()])
         again = net.Net("x", self.b)
@@ -159,6 +175,15 @@ class Boards(unittest.IsolatedAsyncioTestCase):
             self.assertIn(why, said)
             self.assertTrue(said.startswith("Not joined to " + ssid))
             self.assertEqual((self.b.net.ssid, self.b.net.names()), ("Home", ["Home"]))
+
+    async def test_power_lost_while_trying(self):
+        await self.ask(do="join", ssid="Guests", password="")
+        await self.until(lambda: self.resets == 1 and self.b.net.ssid == "Guests")
+        self.assertEqual(self.b.net.trial, ("Guests", ""))
+        self.reset(self.boards[1])              # the power goes: it must not try that again
+        self.assertIsNone(self.b.net.trial)
+        await self.until(lambda: self.b.net.ssid == "Home")
+        self.assertEqual(self.b.net.names(), ["Home"])
 
     async def test_saved_on_all_and_used_when_the_first_goes(self):
         r = await self.ask(do="save", to="all", ssid="New", password="new password")
@@ -207,6 +232,8 @@ class OnThePi(unittest.IsolatedAsyncioTestCase):
                                              key="k", busy=False, trial=False))
         self.app.fleet = types.SimpleNamespace(is_server=lambda: True, boards=boards,
                                                shared=types.SimpleNamespace(get=lambda n: {"x": 1, "pi-1": 1}))
+        self.restarts = []
+        self.app.restart_soon = self.restarts.append
         self.net = piwifi.Net("h", self.app)
         piwifi.host.Net.look = lambda s: setattr(s, "ip", "1")
         self.beat = asyncio.create_task(self._beat(boards))
@@ -277,6 +304,7 @@ class OnThePi(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.join(ssid="New", password="new password"), "Joined New.")
         self.assertEqual(sorted(c[0] for c in self.con.values()), ["Home", "New"])
         self.assertEqual([c[2] for c in self.con.values() if c[0] == "New"], [1])
+        self.assertEqual(self.restarts, ["wifi"])
         self.assertNotIn("new password", str(self.lines))           # never on a command line
         self.assertEqual(await self.join(ssid="Home"), "Joined Home.")
         self.assertEqual(self.up, "a" * 36)

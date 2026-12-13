@@ -4,20 +4,41 @@ import gc
 import os
 import time
 
-import auth
-import board
-import events
-import fleet
-import fx
-import hue
-import leds
-import patterns
-import schedule
-import state
-import update
-import web
+try:
+    from machine import WDT
+    # Loading takes a slow board about as long as the watchdog allows for all of
+    # it, so tell it after each part that we are getting on.
+    loading = WDT(timeout=8300).feed
+except ImportError:             # not a board
+    def loading():
+        pass
 
-VERSION = "0.9.4"
+import auth
+loading()
+import board
+loading()
+import events
+loading()
+import fleet
+loading()
+import fx
+loading()
+import hue
+loading()
+import leds
+loading()
+import patterns
+loading()
+import schedule
+loading()
+import state
+loading()
+import update
+loading()
+import web
+loading()
+
+VERSION = "0.9.6"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000
@@ -101,15 +122,16 @@ class App:
 
     def restart(self, why):
         board.write_why(why, self.root + "/why")
+        getattr(self.net, "leave", int)()
         self.updater.reset()
 
-    def restart_soon(self):
+    def restart_soon(self, why="asked"):
         if self.updater.busy or self.updater.trial:
             raise ValueError("an update is going on: try again in a few minutes")
 
         async def go():
             await asyncio.sleep_ms(1000)        # let the answer go out
-            self.restart("asked")
+            self.restart(why)
         self.state.save()
         asyncio.create_task(go())
 
@@ -248,13 +270,15 @@ class App:
 
 
 async def main():
-    import link
     import machine
+    wdt = machine.WDT(timeout=8000)
+    import link
     import net
+    wdt.feed()
     import secrets
     import status
     import timesync
-    wdt = machine.WDT(timeout=8000)
+    wdt.feed()
     app = App(link.open_socket(), key=getattr(secrets, "UPDATE_KEY", ""))
     app.updater.reset = machine.reset
     app.updater.running(HERE[-1])

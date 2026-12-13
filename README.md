@@ -54,8 +54,9 @@ is forgotten: `python3 tools/forget_password.py --server 192.168.1.50`.
 ## Changing the Wi-Fi
 
 Status, a board's name, "Change Wi-Fi" (or Settings): scan, choose a network,
-type the password and press Join. If the board cannot join, or does not find the
-other lights there within 2 minutes, it goes back by itself. All the boards and
+type the password and press Join. The board restarts on that network. If it
+cannot join, or does not find the other lights there within 2 minutes, it goes
+back by itself. All the boards and
 the server must be able to reach each other.
 
 If your router is going to change, press "Save on every board" first: they move

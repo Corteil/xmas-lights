@@ -1,8 +1,9 @@
 """Changing the Wi-Fi from the web page. What both kinds of hardware share.
 
 A board keeps the networks it has been told of, the newest first, and the one
-from secrets.py. It is told to join another: if that fails, or the other lights
-cannot be found there, it goes back by itself. So a slip cannot lose a board.
+from secrets.py. When told to join another it restarts, straight onto that one. If
+that fails, or the other lights cannot be found there, it goes back by itself;
+and so it does at the next start, should it lose its power meanwhile.
 
 Passwords go between boards sealed with the update key, and are never sent back
 to the page.
