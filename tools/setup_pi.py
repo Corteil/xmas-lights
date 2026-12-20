@@ -49,7 +49,14 @@ if ! $here/env/bin/python -c "import rpi_ws281x" 2>/dev/null; then
   $here/env/bin/pip -q install --disable-pip-version-check "$new"/vendor/*.tar.gz; fi
 systemctl stop xmas-lights 2>/dev/null || true
 cp "$new"/start.py $here/; rm -f $here/host.py $here/debuglog.py $here/log.html
-install -m 755 "$new"/xmas /usr/local/bin/xmas
+install -m 644 "$new"/xmas $here/xmas
+cat > /usr/local/bin/xmas <<'END'
+#!/bin/sh
+# The copy the running version brought (each update has one), else setup_pi.py's
+f=/run/xmas-lights/xmas; [ -r $f ] || f=/opt/xmas-lights/xmas
+exec python3 "$f" "$@"
+END
+chmod 755 /usr/local/bin/xmas
 printf asked > $data/why
 cp "$new"/xmas-lights.service /etc/systemd/system/
 rm -rf $data/app_a $data/boot.json; cp -r "$new"/app $data/app_a

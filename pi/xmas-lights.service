@@ -15,6 +15,10 @@ RestartSec=2
 # The HAT's LEDs need root. It can write only to its own folder.
 StateDirectory=xmas-lights
 StateDirectoryMode=0700
+# The xmas command of the version running, for everyone: see host.share_cli
+RuntimeDirectory=xmas-lights
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

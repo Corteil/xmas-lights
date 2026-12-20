@@ -78,7 +78,9 @@ is forgotten: `python3 tools/forget_password.py --server 192.168.1.50`.
 
 `pi/xmas` does most of what the page does. It is one file, needs only Python,
 and works on the server or any other computer in the house. `setup_pi.py` puts
-it on the Pi; elsewhere, copy it to a folder on your PATH.
+it on the Pi, and updates keep it up to date there (a Pi set up before 0.9.22
+needs `setup_pi.py` once more for that); elsewhere, copy it to a folder on
+your PATH.
 
     xmas                        how everything is
     xmas off bedroom            a board, a group, or all of them if left out

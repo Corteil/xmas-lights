@@ -250,6 +250,7 @@ async def main(root, slot, key, port=80, ssdp=True):
     listen = debuglog.attach(app, app.log, os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.html"))
     import updates
     releases = updates.attach(app, root, port)
+    share_cli(root, slot)
     import piwifi
     app.net = piwifi.Net(app.hostname(), app)
     app.net.look()
@@ -272,6 +273,23 @@ async def main(root, slot, key, port=80, ssdp=True):
         traceback.print_exc()
         board.write_why("error", root + "/why")
         stop(app, 1)
+
+
+def share_cli(root, slot):
+    """The xmas command that came with this version, where /usr/local/bin/xmas looks for it.
+
+    The app's own folder is for root only; systemd makes /run/xmas-lights for us.
+    """
+    try:
+        with open(root + "/app_" + slot + "/pi/xmas", "rb") as f:
+            data = f.read()
+        out = os.environ.get("RUNTIME_DIRECTORY", "/run/xmas-lights") + "/xmas"
+        with open(out + ".new", "wb") as f:
+            f.write(data)
+        os.chmod(out + ".new", 0o644)
+        os.replace(out + ".new", out)
+    except OSError:
+        pass                # set up before 0.9.22: setup_pi.py's copy is used
 
 
 def asked(app):
