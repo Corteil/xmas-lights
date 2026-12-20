@@ -175,7 +175,7 @@ p.bad{color:var(--bad)!important}
 </section>
 <section class="pane" id="p-status" role="tabpanel" aria-labelledby="tab-status" hidden>
 <div class="card" id="sum" role="status"></div>
-<div class="card" id="upd" hidden><h2>Updates</h2><p id="usay" role="status" style="color:inherit"></p><p id="unotes" style="white-space:pre-line"></p>
+<div class="card" id="upd" hidden><h2>Updates</h2><p id="usay" role="status" style="color:inherit"></p><p id="unotes" style="white-space:pre-line"></p><p id="ugh" style="color:var(--dim)"></p>
 <div class="row"><button id="uall" class="go">Update everything</button><button id="ucheck">Check now</button></div>
 <div class="row" style="margin-top:10px;align-items:center"><label class="ck"><input type="checkbox" id="uauto"> Update by itself, at</label><select id="uhour" aria-label="Hour to update"></select></div></div>
 <div class="card"><h2>Boards</h2><table><thead id="shead"></thead><tbody id="srows"></tbody></table></div>
@@ -587,6 +587,8 @@ function drawUpd(u){
   const n=u.behind.length;
   $('usay').textContent=u.working||[u.said,u.new?'Version '+u.new+' is available. You have '+u.mine+'.':n?(n>1?n+' boards have':u.behind[0]+' has')+' an older version.':u.said?'':'Version '+u.mine+' is the newest known.'].filter(Boolean).join(' ');
   $('usay').className=u.bad&&!u.working?'bad':'';
+  const ck=u.checked?new Date(u.checked*1000):null,ckt=ck?(ck.toDateString()===new Date().toDateString()?'':ck.toLocaleDateString([],{day:'numeric',month:'short'})+' ')+ck.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+  $('ugh').textContent=u.github?'On GitHub: version '+u.github+(ckt?' (looked '+ckt+')':''):ckt?'Nothing on GitHub yet (looked '+ckt+')':'';$('ugh').hidden=!$('ugh').textContent;
   $('unotes').textContent=u.new&&!u.working?u.notes:'';$('unotes').hidden=!$('unotes').textContent;
   $('uall').hidden=!n;$('uall').textContent=u.new?'Update everything':'Update '+(n>1?'them':'it');$('uall').disabled=$('ucheck').disabled=!!u.working;
   if(document.activeElement!==$('uhour'))$('uhour').value=u.hour;$('uauto').checked=u.auto;

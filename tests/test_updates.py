@@ -84,9 +84,11 @@ class FromGitHub(test_pi.Pi):
         self.data = self.new("0.0.1")
         u = self.check()
         self.assertEqual((u["new"], u["bad"]), (None, False))
+        self.assertEqual(u["github"], "0.0.1")         # shown even when it is older
         self.data = good
         u = self.check()
         self.assertEqual((u["new"], u["notes"], u["behind"]), ("9.0.1", "Snow is whiter", ["Unicorn"]))
+        self.assertEqual(u["github"], "9.0.1")
         self.assertEqual(test_pi.get("/api/status")["update"]["new"], "9.0.1")
         self.assertIn("Version 9.0.1 is available", [e[1] for e in test_pi.get("/api/status")["events"]])
         self.do(do="install")

@@ -62,7 +62,7 @@ class Updates:
         self.app, self.root, self.port = app, root, port
         self.url = os.environ.get("XMAS_UPDATES", PAGE)
         self.public = os.environ.get("XMAS_UPDATES_KEY", HERE + "/release.pub")
-        self.saved = {"auto": False, "hour": 4, "checked": 0, "failed": "", "day": ""}
+        self.saved = {"auto": False, "hour": 4, "checked": 0, "failed": "", "day": "", "github": ""}
         try:
             with open(root + "/updates.json") as f:
                 self.saved.update({k: v for k, v in json.load(f).items() if k in self.saved})
@@ -107,7 +107,8 @@ class Updates:
         return {"mine": self.mine(), "new": self.bundle["version"] if new else None,
                 "notes": self.bundle.get("notes", "")[:2000] if new else "",
                 "behind": [b[1] for b in self.behind()], "working": self.working, "said": self.said, "bad": self.bad,
-                "auto": self.saved["auto"], "hour": self.saved["hour"], "checked": self.saved["checked"]}
+                "auto": self.saved["auto"], "hour": self.saved["hour"], "checked": self.saved["checked"],
+                "github": self.saved["github"]}
 
     # -- looking
 
@@ -118,6 +119,7 @@ class Updates:
         if len(data) > MOST:
             raise ValueError("the new version is too big")
         b = open_bundle(data, self.public)
+        self.saved["github"] = b["version"]      # the newest release, even if it is older
         have = self.bundle["version"] if self.bundle else self.mine()
         if number(b["version"]) < max(number(have), number(self.mine())):
             return None             # an old one again
