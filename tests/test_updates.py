@@ -35,6 +35,7 @@ class FromGitHub(test_pi.Pi):
         class Hub(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 self.send_response(200 if me.data else 404)
+                self.send_header("Last-Modified", "Sun, 20 Dec 2026 19:54:30 GMT")
                 self.end_headers()
                 self.wfile.write(me.data or b"")
 
@@ -89,6 +90,7 @@ class FromGitHub(test_pi.Pi):
         u = self.check()
         self.assertEqual((u["new"], u["notes"], u["behind"]), ("9.0.1", "Snow is whiter", ["Unicorn"]))
         self.assertEqual(u["github"], "9.0.1")
+        self.assertEqual(u["github_date"], 1797796470)       # from Last-Modified
         self.assertEqual(test_pi.get("/api/status")["update"]["new"], "9.0.1")
         self.assertIn("Version 9.0.1 is available", [e[1] for e in test_pi.get("/api/status")["events"]])
         self.do(do="install")

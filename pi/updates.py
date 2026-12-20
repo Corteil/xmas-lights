@@ -62,7 +62,7 @@ class Updates:
         self.app, self.root, self.port = app, root, port
         self.url = os.environ.get("XMAS_UPDATES", PAGE)
         self.public = os.environ.get("XMAS_UPDATES_KEY", HERE + "/release.pub")
-        self.saved = {"auto": False, "hour": 4, "checked": 0, "failed": "", "day": "", "github": ""}
+        self.saved = {"auto": False, "hour": 4, "checked": 0, "failed": "", "day": "", "github": "", "github_date": 0}
         try:
             with open(root + "/updates.json") as f:
                 self.saved.update({k: v for k, v in json.load(f).items() if k in self.saved})
@@ -108,7 +108,7 @@ class Updates:
                 "notes": self.bundle.get("notes", "")[:2000] if new else "",
                 "behind": [b[1] for b in self.behind()], "working": self.working, "said": self.said, "bad": self.bad,
                 "auto": self.saved["auto"], "hour": self.saved["hour"], "checked": self.saved["checked"],
-                "github": self.saved["github"]}
+                "github": self.saved["github"], "github_date": self.saved["github_date"]}
 
     # -- looking
 
@@ -116,10 +116,16 @@ class Updates:
         q = urllib.request.Request(self.url, headers={"User-Agent": "xmas-lights", "Cache-Control": "no-cache"})
         with urllib.request.urlopen(q, timeout=30) as r:
             data = r.read(MOST + 1)
+            made = r.headers.get("Last-Modified")     # when the release file was put on GitHub
         if len(data) > MOST:
             raise ValueError("the new version is too big")
         b = open_bundle(data, self.public)
         self.saved["github"] = b["version"]      # the newest release, even if it is older
+        try:
+            import email.utils
+            self.saved["github_date"] = int(email.utils.parsedate_to_datetime(made).timestamp())
+        except (TypeError, ValueError, IndexError):
+            self.saved["github_date"] = 0
         have = self.bundle["version"] if self.bundle else self.mine()
         if number(b["version"]) < max(number(have), number(self.mine())):
             return None             # an old one again
