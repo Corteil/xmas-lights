@@ -40,8 +40,8 @@ for p in avahi-daemon avahi-utils openssl ca-certificates python3-venv python3-d
   dpkg -s $p 2>/dev/null | grep -q "^Status: install ok installed" || need="$need $p"; done
 if [ -n "$need" ]; then
   say "installing$need"
-  for k in 1 2 3; do apt-get -qq update && break; sleep 10; done
-  DEBIAN_FRONTEND=noninteractive apt-get -qq -y install --no-install-recommends $need >/dev/null; fi
+  for k in 1 2 3; do apt-get -qq -o DPkg::Lock::Timeout=600 update && break; sleep 10; done
+  DEBIAN_FRONTEND=noninteractive apt-get -qq -y -o DPkg::Lock::Timeout=600 install --no-install-recommends $need >/dev/null; fi
 mkdir -p $here; install -d -m 700 $data
 if ! $here/env/bin/python -c "import rpi_ws281x" 2>/dev/null; then
   say "building the HAT's driver"
