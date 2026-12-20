@@ -218,7 +218,7 @@ p.bad{color:var(--bad)!important}
 <div class="row"><button class="go">Join</button><button type="button" id="wall">Save on every board</button></div>
 <p style="margin:10px 0 0">Join restarts this board on that network. If it cannot find the other lights there, it goes back by itself in about 2 minutes. Save on every board changes nothing now: they use that network if the present one goes away.</p></form>
 <p id="wsay" role="status" style="margin:10px 0 0"></p></div>
-<div class="card"><h2>About this board</h2><dl id="info"></dl><div class="row" style="margin-top:14px"><button id="promote">Make this board the server</button><button id="restart"></button></div></div>
+<div class="card"><h2>About this board</h2><dl id="info"></dl><div class="row" style="margin-top:14px"><button id="promote">Make this board the server</button><button id="restart"></button><button id="shutdown" hidden></button></div></div>
 </div>
 <div id="server" hidden>
 <div class="card"><h2>Server</h2><p>The server runs this page, answers Alexa and leads the other boards.</p>
@@ -367,7 +367,9 @@ function drawInfo(b){
   const i=b.info;pairs($('info'),facts(b));
   $('findr').max=$('leds').max=i.most_leds;
   $('promote').hidden=b.role==='server'&&isServer||tiny(b);
+  $('shutdown').hidden=!isPi(b);
 }
+const isPi=b=>/^Raspberry Pi/.test(b.info.board||'');
 function choose(to){if(!$('fbox').hidden)stop();if(testing!==null)test(null);sel=to;queue=null;note('');say('');before='';address();show(true)}
 const newGroup=()=>{go('groups');$('gadd').click()};
 // The same list down the side of a wide screen, with a switch for each.
@@ -531,7 +533,7 @@ const tiny=b=>/2040/.test(b.info&&b.info.board);
 const air=s=>s==null?'Cable':(s>=-60?'Excellent':s>=-75?'Good':'Poor')+' ('+s+' dBm)';
 function drawBadge(){const n=boards.filter(b=>wrong(b).length).length+(stat.update&&stat.update.new?1:0),t=$('tab-status');t.textContent='Status';if(n){const i=document.createElement('i');i.textContent=n;t.append(i)}t.setAttribute('aria-label','Status'+(n?', '+n+(n>1?' boards need':' board needs')+' a look':''))}
 async function loadStatus(){try{stat=await call('/api/status');drawStatus()}catch(e){}}
-const facts=b=>{const i=b.info;return{Role:b.role==='server'?'Server':'Client',Board:i.board,ID:b.id,Address:i.ip||'–',Version:i.version+(i.trial?' (on trial)':i.failed?' (the last update did not work)':''),Signal:air(i.signal),'Wi-Fi':i.ssid||(i.signal==null?'–':'not known'),'Running for':span(i.uptime)+({power:', since the power came on',froze:', since it stopped working',error:', since an error',update:', since an update',asked:', since it was asked to restart',wifi:', since its Wi-Fi was changed'}[i.why]||''),'Wi-Fi joined':i.joins===1?'once':i.joins+' times','Power in use':'about '+(i.ma/1000).toFixed(2)+' A of '+b.limit_ma/1000+' A','Free memory':i.memory>1e8?Math.round(i.memory/1048576)+' MB':Math.round(i.memory/1024)+' KB','Slowest picture':i.slowest_ms+' ms'}};
+const facts=b=>{const i=b.info;return{Role:b.role==='server'?'Server':'Client',Board:i.board,ID:b.id,Address:i.ip||'–',Version:i.version+(i.trial?' (on trial)':i.failed?' (the last update did not work)':''),Signal:air(i.signal),'Wi-Fi':i.ssid||(i.signal==null?'–':'not known'),'Running for':span(i.uptime)+({power:', since the power came on',froze:', since it stopped working',error:', since an error',update:', since an update',asked:', since it was asked to restart',off:', since it was shut down',wifi:', since its Wi-Fi was changed'}[i.why]||''),'Wi-Fi joined':i.joins===1?'once':i.joins+' times','Power in use':'about '+(i.ma/1000).toFixed(2)+' A of '+b.limit_ma/1000+' A','Free memory':i.memory>1e8?Math.round(i.memory/1048576)+' MB':Math.round(i.memory/1024)+' KB','Slowest picture':i.slowest_ms+' ms'}};
 const pairs=(el,o)=>el.replaceChildren(...Object.entries(o).flatMap(([k,v])=>{const a=document.createElement('dt'),d=document.createElement('dd');a.textContent=k;d.textContent=v;return[a,d]}));
 const COLS=[['name','Name',b=>nameOf(b).toLowerCase()],['up','Online',b=>b.online?0:1],['shows','Showing',b=>b.state?(b.state.on?b.state.pattern:'~'):'~~'],['signal','Signal',b=>b.info?-(b.info.signal??0):999],['uptime','Running for',b=>b.info?b.info.uptime:0],['ma','Power',b=>b.info?-b.info.ma:0],['version','Version',b=>b.info?b.info.version:''],['ip','Address',b=>b.info&&b.info.ip?+b.info.ip.split('.')[3]:999]];
 function drawStatus(){
@@ -560,7 +562,7 @@ function drawStatus(){
     const m=document.createElement('tr'),d=document.createElement('td'),dl=document.createElement('dl'),r=document.createElement('div');m.className='more';d.colSpan=9;r.className='row';
     if(b.info)pairs(dl,facts(b));
     const a=document.createElement('button');a.textContent='Control';a.onclick=()=>go('lights',b.id);a.dataset.f='c'+b.id;r.append(a);
-    if(b.online){const c=document.createElement('button');c.textContent='Settings';c.dataset.f='s'+b.id;c.onclick=()=>go('settings',b.id);const w=document.createElement('button');w.textContent='Change Wi-Fi';w.dataset.f='w'+b.id;w.onclick=()=>{go('settings',b.id);$('wifi').scrollIntoView({block:'center'});scan()};const x=document.createElement('button');x.dataset.f='r'+b.id;twice(x,'Restart',()=>restart(b),'Press again to restart');r.append(c,w,x)}
+    if(b.online){const c=document.createElement('button');c.textContent='Settings';c.dataset.f='s'+b.id;c.onclick=()=>go('settings',b.id);const w=document.createElement('button');w.textContent='Change Wi-Fi';w.dataset.f='w'+b.id;w.onclick=()=>{go('settings',b.id);$('wifi').scrollIntoView({block:'center'});scan()};const x=document.createElement('button');x.dataset.f='r'+b.id;twice(x,'Restart',()=>restart(b),'Press again to restart');r.append(c,w,x);if(isPi(b)){const o=document.createElement('button');o.dataset.f='o'+b.id;twice(o,'Shut down',()=>shutdown(b),'Press again to shut down');r.append(o)}}
     d.append(dl,r);m.append(d);return[tr,m];
   }));
   if(fid){const e=$('p-status').querySelector('[data-f="'+fid+'"]');if(e)e.focus()}
@@ -593,6 +595,10 @@ async function upd(o){try{stat.update=await call('/api/updates',o);drawUpd(stat.
 $('ucheck').onclick=async()=>{await upd({do:'check'});for(let i=0;i<40&&stat.update.working&&tab==='status';i++){await new Promise(r=>setTimeout(r,1000));await loadStatus()}};
 $('uall').onclick=()=>upd({do:'install'});
 $('uauto').onchange=$('uhour').onchange=()=>upd({do:'auto',on:$('uauto').checked,hour:+$('uhour').value});
+async function shutdown(b){
+  try{const r=await call('/api/boards/'+b.id+'/shutdown',{});if(r.missed.length)return note(nameOf(b)+' did not answer');note(nameOf(b)+(b.role==='server'?' is shutting down. The other lights keep going, but have no server until it is switched on again.':' is shutting down. Unplug it when its green light has stopped flashing, in about 30 seconds.'));setTimeout(()=>note(''),30000)}
+  catch(e){if(e.told)note(e.message[0].toUpperCase()+e.message.slice(1))}
+}
 async function restart(b){
   try{const r=await call('/api/boards/'+b.id+'/restart',{});if(r.missed.length)return note(nameOf(b)+' did not answer');note(nameOf(b)+' is restarting. It takes about 15 seconds.');setTimeout(()=>note(''),15000)}
   catch(e){if(e.told)note(e.message[0].toUpperCase()+e.message.slice(1))}
@@ -729,7 +735,7 @@ async function promote(id){
   moving=true;
   setTimeout(()=>location.href='http://'+ip+'/#lights/'+encodeURIComponent(stay),15000);
 }
-$('promote').onclick=()=>promote(sel);twice($('restart'),'Restart',()=>restart(chosen()[0]),'Press again to restart');$('takeover').onclick=()=>promote(me);
+$('promote').onclick=()=>promote(sel);twice($('restart'),'Restart',()=>restart(chosen()[0]),'Press again to restart');twice($('shutdown'),'Shut down',()=>shutdown(chosen()[0]),'Press again to shut down');$('takeover').onclick=()=>promote(me);
 $('forget').onclick=async()=>{try{await call(url('forget'),{});await refresh()}catch(e){if(e.told)note(e.message)}};
 for(const k of ['brightness','speed','size']){
   $(k).oninput=()=>send({[k]:+$(k).value});

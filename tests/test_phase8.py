@@ -160,6 +160,18 @@ class Status(Base):
         self.assertFalse(hasattr(self.boards[0], "was_reset"))
 
 
+    async def test_shut_down_button(self):
+        me, other = self.boards[0].id, self.boards[1].id
+        self.assertEqual((await self.ask("/api/boards/all/shutdown", {}))[0], 400)
+        status, r = await self.ask("/api/boards/%s/shutdown" % me, {})
+        self.assertEqual(status, 400)                   # a board is not a Pi
+        self.assertIn("Raspberry Pi", r["error"])
+        offs = []
+        self.boards[1].app.power_off = lambda: offs.append(1)
+        self.assertEqual(await self.ask("/api/boards/%s/shutdown" % other, {}), (200, {"missed": []}))
+        await self.until(lambda: offs)
+
+
 class Identify(Base):
     async def test_onboard_light_flashes_too(self):
         b = self.boards[1].app

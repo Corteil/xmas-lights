@@ -42,7 +42,7 @@ if not board.small():
     import server
     loading()
 
-VERSION = "0.9.20"
+VERSION = "0.9.21"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000
@@ -88,6 +88,7 @@ class App:
         self.fleet = (server.Server if self.full else fleet.Fleet)(self, sock, root)
         self.events = events.Events(self) if self.full else Nothing()
         self.why = ""               # for the last start: see board.read_why
+        self.power_off = None       # set on a Raspberry Pi, which must be shut down before unplugging
         if self.full:
             self.auth = auth.Auth(self)
             self.alexa = None           # the link, if this board has the keys for one
@@ -153,6 +154,18 @@ class App:
         async def go():
             await asyncio.sleep_ms(1000)        # let the answer go out
             self.restart(why)
+        self.state.save()
+        asyncio.create_task(go())
+
+    def shut_down_soon(self):
+        if not self.power_off:
+            raise ValueError("only a Raspberry Pi shuts down: a board can just be unplugged")
+        if self.updater.busy or self.updater.trial:
+            raise ValueError("an update is going on: try again in a few minutes")
+
+        async def go():
+            await asyncio.sleep_ms(1000)        # let the answer go out
+            self.power_off()
         self.state.save()
         asyncio.create_task(go())
 

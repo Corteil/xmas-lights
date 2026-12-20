@@ -341,6 +341,12 @@ def restart(s, o):
     print(name_of(b) + " is restarting")
 
 
+def shutdown(s, o):
+    b = board(o.board, s.find())
+    s.post("/api/boards/%s/shutdown" % b["id"], {})
+    print(name_of(b) + " is shutting down. Unplug it when its green light has stopped flashing")
+
+
 def events(s, o):
     rows = s.ask("/api/status")["events"]
     if o.json:
@@ -1059,6 +1065,7 @@ def options():
         aliases=["colour"])
     add("id", identify, "flash the lights", lights)
     add("restart", restart, "restart a board", one)
+    add("shutdown", shutdown, "shut down a Raspberry Pi, before unplugging it", one)
     add("groups", groups, "list the groups")
     add("schedule", schedule, "list the schedules, or switch one on or off",
         (("do",), {"nargs": "?", "choices": ("on", "off")}), (("number",), {"nargs": "?", "type": int}))

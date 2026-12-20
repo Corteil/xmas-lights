@@ -16,7 +16,7 @@ from shared import SETTINGS, Shared
 
 WHY = {"power": " (power came on)", "froze": ": it had stopped working", "error": " after an error",
        "update": " for an update", "asked": ", as asked", "wifi": " to change its Wi-Fi",
-       "cut_off": ": its reports were not reaching the server"}
+       "cut_off": ": its reports were not reaching the server", "off": " after being shut down"}
 SERVER_FILE = "/server.json"   # where the server was last heard
 DEAF = 120000           # ms with nothing heard before a client joins the Wi-Fi again
 CUT = 120000            # ms hearing the server, but no answer to its reports: the same
@@ -176,6 +176,8 @@ class Fleet:
                 self.promote(data)
             elif what == "restart":
                 app.restart_soon()
+            elif what == "shutdown":
+                app.shut_down_soon()
             elif what == "wifi":
                 if not hasattr(app.net, "take"):
                     raise ValueError("this board cannot change its Wi-Fi")

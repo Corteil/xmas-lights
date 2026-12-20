@@ -235,6 +235,7 @@ async def main(root, slot, key, port=80, ssdp=True):
     wdt = Watchdog()
     app = lights.App(link.open_socket(), root, key=key)
     app.updater.reset = lambda: stop(app, 0)
+    app.power_off = lambda: power_off(app)
     app.updater.running(slot)
     import board
     import events
@@ -279,6 +280,19 @@ def asked(app):
     if not os.path.exists(app.root + "/why"):
         board.write_why("asked", app.root + "/why")
     stop(app, 0)
+
+
+def power_off(app):
+    """Shut the Pi down: systemd then stops us (lights off, settings kept) on the way."""
+    import board
+    board.write_why("off", app.root + "/why")
+    app.log.add("event", "shutting down, as asked")
+    r = subprocess.run(["systemctl", "--no-block", "poweroff"], capture_output=True, text=True)
+    if r.returncode:
+        os.remove(app.root + "/why")
+        app.events.add("%s could not shut down: %s" % (app.cfg["name"] or app.id, (r.stderr or "").strip()[:80]))
+    else:
+        app.events.add("%s is shutting down" % (app.cfg["name"] or app.id))
 
 
 def stop(app, code):
