@@ -88,6 +88,9 @@ your PATH.
     xmas off bedroom            a board, a group, or all of them if left out
     xmas pattern fire stars 2
     xmas brightness 40
+    xmas name pi "Front window"
+    xmas address my-lights      the page is then http://my-lights.local
+    xmas server stars           make it the server; the one before becomes a client
     xmas wifi stars scan
     xmas update install
     xmas log -f

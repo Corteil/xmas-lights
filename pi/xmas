@@ -25,6 +25,9 @@ Capitals do not matter, and the start of a name is enough: long = Long dots.
   xmas brightness 40 long dots
   xmas colours red,gold,#00ff88
   xmas id short dots            flash its lights
+  xmas name pi "Front window"   a new name. Quotes, if it has a space
+  xmas address my-lights        the page is then http://my-lights.local
+  xmas server long dots         make it the server. The one before becomes a client
   xmas schedule off 1
   xmas wifi stars scan
   xmas update install
@@ -345,6 +348,37 @@ def shutdown(s, o):
     b = board(o.board, s.find())
     s.post("/api/boards/%s/shutdown" % b["id"], {})
     print(name_of(b) + " is shutting down. Unplug it when its green light has stopped flashing")
+
+
+def name(s, o):
+    all_ = s.find()
+    b = board([o.board], all_)
+    missed(s.post("/api/boards/%s/config" % b["id"], {"name": o.name}), all_)
+    print("%s is now called %s. Ask Alexa to discover devices, if you use it" % (name_of(b), o.name.strip()))
+
+
+def address(s, o):
+    s.find()
+    if not o.address:
+        return print("http://%s.local" % s.ask("/api/settings")["host"])
+    new = o.address.lower().replace("http://", "").strip("/ ")
+    if new.endswith(".local"):
+        new = new[:-6]
+    new = s.post("/api/settings", {"host": new})["host"]
+    print("The page is now http://%s.local. It can take a minute to be found" % new)
+
+
+def server(s, o):
+    all_ = s.find()
+    old = next(b for b in all_["boards"] if b["id"] == all_["me"])
+    if not o.board:
+        return print(name_of(old))
+    b = board(o.board, all_)
+    if b is old:
+        return print(name_of(b) + " is the server already")
+    if s.post("/api/boards/%s/promote" % b["id"], {})["missed"]:
+        raise Wrong(name_of(b) + " did not answer: %s is still the server" % name_of(old))
+    print("%s is becoming the server, and %s a client. It takes about 15 seconds" % (name_of(b), name_of(old)))
 
 
 def events(s, o):
@@ -1066,6 +1100,10 @@ def options():
     add("id", identify, "flash the lights", lights)
     add("restart", restart, "restart a board", one)
     add("shutdown", shutdown, "shut down a Raspberry Pi, before unplugging it", one)
+    add("name", name, "a board's new name", (("board",), {"metavar": "BOARD"}), (("name",), {"metavar": "NAME"}))
+    add("address", address, "the page's address, or a new one", (("address",), {"nargs": "?", "metavar": "NEW"}))
+    add("server", server, "which board is the server, or make another one it",
+        (("board",), {"nargs": "*", "metavar": "BOARD"}))
     add("groups", groups, "list the groups")
     add("schedule", schedule, "list the schedules, or switch one on or off",
         (("do",), {"nargs": "?", "choices": ("on", "off")}), (("number",), {"nargs": "?", "type": int}))

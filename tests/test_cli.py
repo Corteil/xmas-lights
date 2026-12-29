@@ -85,6 +85,33 @@ class Commands(phase8.Base):
         await self.good("events")
         self.assertIn("no password", await self.good("login"))
 
+    async def test_names(self):
+        one = self.boards[1].app
+        await self.good("name %s Hall" % one.id)
+        self.assertEqual(one.cfg["name"], "Hall")
+        await self.good("name hall Attic")
+        self.assertEqual(one.cfg["name"], "Attic")
+        code, out = await self.run_it("name attic " + self.a.cfg["name"])
+        self.assertEqual((code, one.cfg["name"]), (1, "Attic"))
+        self.assertIn("already used", out)
+        self.assertNotEqual((await self.run_it("name attic Two Words"))[0], 0)      # it needs quotes
+        self.assertEqual(await self.good("address"), "http://xmas-lights.local\n")
+        await self.good("address http://My-Lights.local/")
+        self.assertEqual(self.a.hostname(), "my-lights")
+        self.assertEqual(await self.good("address"), "http://my-lights.local\n")
+        self.assertNotEqual((await self.run_it("address my_lights"))[0], 0)
+
+    async def test_server(self):
+        one, names = self.boards[1].app, [b.app.cfg["name"] for b in self.boards]
+        self.assertEqual(await self.good("server"), names[0] + "\n")
+        self.assertIn("already", await self.good("server " + names[0]))
+        self.assertIn(names[0] + " a client", await self.good("server " + names[1]))
+        for _ in range(200):
+            if one.fleet.is_server() and not self.a.fleet.is_server():
+                break
+            await asyncio.sleep(0.05)
+        self.assertEqual((one.cfg["role"], self.a.cfg["role"]), ("server", "client"))
+
     async def test_wrong(self):
         for line, why in (("off nosuch", "There is:"), ("pattern nosuch", "There is:"), ("colours mud", "not a colour"),
                           ("brightness 0", "use 1 to 100"), ("brightness x", "invalid"), ("schedule on 9", "by its number"),
