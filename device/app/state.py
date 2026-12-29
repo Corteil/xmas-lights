@@ -208,6 +208,19 @@ class State:
         os.rename(self.path + ".new", self.path)
 
 
+def set_name(name):
+    """Which set of lights: a short word, as it becomes part of the page's address."""
+    name = name.strip().lower() if isinstance(name, str) else None
+    if name is None or len(name) > 16 or name[:1] == "-" or name[-1:] == "-":
+        raise ValueError("the set's name can be up to 16 letters, numbers and dashes")
+    if name == "lights":
+        raise ValueError("xmas-lights is the usual set's page: choose another name")
+    for c in name:
+        if c not in "abcdefghijklmnopqrstuvwxyz0123456789-":
+            raise ValueError("the set's name can only have letters, numbers and dashes")
+    return name
+
+
 def check_config(old, new):
     """Settings with a change applied, or ValueError."""
     if not isinstance(new, dict):

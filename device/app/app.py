@@ -78,6 +78,7 @@ class App:
         self._offset = 0            # from this board's time to the shared clock
         self._offset_goal = 0
         self.frames = 0
+        self.rest = 0               # after each frame, wait at least this many times what it took
         self.slowest = 0
         self._save_state = 0        # up_ms when a save is due, or 0
         self._find = None
@@ -104,7 +105,7 @@ class App:
 
     def report(self):
         """All about this board, for the server and the web page."""
-        out = {k: self.cfg[k] for k in ("name", "role", "leds", "order", "string", "spacing_mm", "limit_ma",
+        out = {k: self.cfg[k] for k in ("name", "role", "set", "leds", "order", "string", "spacing_mm", "limit_ma",
                                         "status_light", "status_sleep")}
         out["state"] = self.state.current()
         out["info"] = self.info()
@@ -292,7 +293,7 @@ class App:
                     print("save", repr(e))
             feed()
             took = time.ticks_diff(time.ticks_ms(), now)
-            await asyncio.sleep_ms(max(1, FRAME_MS - took))
+            await asyncio.sleep_ms(max(1, FRAME_MS - took, took * self.rest))
 
     def status(self):
         if self.up_ms < self._identify_until:

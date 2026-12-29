@@ -1,8 +1,8 @@
 """Runs the lights app on a Raspberry Pi, in place of a Plasma board.
 
 The app is the same one the boards have. This stands in for what MicroPython
-and the board give it: the clock, the LEDs (a Unicorn HAT, 64 of them), the
-network, and the watchdog (systemd's).
+and the board give it: the clock, the LEDs (hats.py), the network, and the
+watchdog (systemd's).
 """
 import asyncio
 import builtins
@@ -17,7 +17,6 @@ import time
 import traceback
 import types
 
-LEDS = 64
 NTP_DONE = "/run/systemd/timesync/synchronized"
 
 
@@ -62,26 +61,6 @@ def model():
 def ident():
     found = _line("/proc/cpuinfo", "Serial")
     return "pi-" + (found[-1] if found else socket.gethostname())[-6:]
-
-
-# -- the LEDs
-
-class Hat:
-    """Takes the place of plasma.WS2812. Each LED has 4 bytes: red, green, blue, spare."""
-
-    def __init__(self, *a, buffer=None, **k):
-        from rpi_ws281x import PixelStrip
-        self.wire = buffer
-        # GPIO 18, 800 kHz, DMA 10. The app has already done brightness and gamma.
-        self.strip = PixelStrip(LEDS, 18, 800000, 10, False, 255, 0)
-        self.strip.begin()
-
-    def update(self):
-        w, s = self.wire, self.strip
-        for i in range(LEDS):
-            o = i * 4
-            s.setPixelColor(i, w[o] << 16 | w[o + 1] << 8 | w[o + 2])
-        s.show()
 
 
 # -- the network, which the system looks after
@@ -211,16 +190,47 @@ async def clock(app):
 
 # -- starting
 
-def prepare(driver=Hat):
+kind = "hat"
+
+
+def prepare(driver=None, root=None):
     """Call before anything in the app is imported."""
+    global kind
+    import hats
+    kind, most = hats.chosen(root or os.environ.get("XMAS_ROOT", "/var/lib/xmas-lights"))
+    _, usual, idle, channel = hats.KINDS[kind]
+    driver = driver or usual
     _micropython()
     sys.modules["plasma"] = types.SimpleNamespace(WS2812=driver)
     import board
     import leds
-    leds.MOST = LEDS
+    leds.MOST, leds.IDLE_MA, leds.CHANNEL_MA = most, idle, channel
     board.board_id = ident
     board.is_2350 = lambda: False
     board.model = model
+
+
+def wait_for_messages(link):
+    """The boards look for messages 100 times a second, which would keep a Pi Zero
+    busy with nothing to do. Here the system can say when there is one."""
+    look = link.run
+
+    async def run():
+        come = asyncio.Event()
+        try:
+            asyncio.get_running_loop().add_reader(link.sock.fileno(), come.set)
+        except (AttributeError, OSError, ValueError, TypeError):
+            return await look()                 # a pretend one, in the tests
+        while True:
+            await come.wait()
+            come.clear()                        # and again at once if some are left
+            for _ in range(8):
+                try:
+                    data, address = link.sock.recvfrom(1472)
+                except OSError:
+                    break
+                link.take(data, address)
+    link.run = run
 
 
 async def main(root, slot, key, port=80, ssdp=True):
@@ -234,6 +244,8 @@ async def main(root, slot, key, port=80, ssdp=True):
     web.KEEP = 40                   # a Pi has no shortage of connections
     wdt = Watchdog()
     app = lights.App(link.open_socket(), root, key=key)
+    if os.cpu_count() == 1:         # a Zero or Pi 1: leave half of it for the page and the boards
+        app.rest = 1
     app.updater.reset = lambda: stop(app, 0)
     app.power_off = lambda: power_off(app)
     app.updater.running(slot)
@@ -248,6 +260,10 @@ async def main(root, slot, key, port=80, ssdp=True):
     app.log.add("event", "%s %s version %s started (%s), process %d" % (
         app.id, app.cfg["name"], lights.VERSION, app.why, os.getpid()))
     listen = debuglog.attach(app, app.log, os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.html"))
+    wait_for_messages(app.fleet.link)
+    hue.POLL = 200                  # an Echo waits a second or more
+    if kind == "none":
+        lights.FRAME_MS = 250       # nothing to see, but it feeds the watchdog
     import updates
     releases = updates.attach(app, root, port)
     share_cli(root, slot)

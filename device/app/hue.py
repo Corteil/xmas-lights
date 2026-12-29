@@ -17,13 +17,12 @@ import patterns
 ANYONE = "239.255.255.250"
 PORT = 1900
 # One hub for all the boards, so it stays the same if another becomes the server.
+# Each other set of lights has its own.
 MAC = "026c69676874"
-BRIDGE = "026C69FFFE676874"
-UUID = "2f402f80-da50-11e1-9b23-" + MAC
 USER = "xmaslightsxmaslightsxmaslightsxmaslights"
-KINDS = ("upnp:rootdevice", "urn:schemas-upnp-org:device:basic:1", "uuid:" + UUID)
 OURS = ("boards", "update")     # /api/<these>/... belong to the web page
 HOLD = 6000             # ms to report what was asked, while the boards catch up
+POLL = 20               # ms between looks for a search
 
 ABOUT = """<?xml version="1.0" encoding="UTF-8" ?>
 <root xmlns="urn:schemas-upnp-org:device-1-0">
@@ -119,6 +118,14 @@ def wanted(path):
     return len(p) > 2 and p[1] == "api" and (p[2] == USER or p[2][:4] == "xmas" or len(p) > 3 and p[2] not in OURS)
 
 
+def names(set_):
+    """(MAC, bridge id, UUID) of the hub for this set of lights."""
+    mac = MAC
+    if set_:
+        mac = "026c%08x" % (binascii.crc32(set_.encode()) & 0xFFFFFFFF)
+    return mac, (mac[:6] + "fffe" + mac[6:]).upper(), "2f402f80-da50-11e1-9b23-" + mac
+
+
 def failed(address, kind, text):
     return [{"error": {"type": kind, "address": address, "description": text}}]
 
@@ -149,7 +156,7 @@ class Hue:
     def lights(self):
         """{number: light}. The numbers never change, as an Echo remembers them."""
         rows = alexa.snapshot(self.app)["lights"]
-        set_ = self.app.fleet.settings()
+        set_, mine = self.app.fleet.settings(), self.app.cfg["set"]
         everything = set_["alexa_name"]     # not "lights": Alexa takes that as part of the command
         for r in rows:
             if r["id"] == "all":
@@ -164,6 +171,8 @@ class Hue:
             if key == "solid" or name.lower() in used:
                 continue        # asking for a colour gives Solid
             lit = [r for r in everyone if r.get("on") and r["pat"] == key]
+            if mine:            # the other sets have patterns too
+                name = mine.replace("-", " ") + " " + name.lower()
             rows.append({"id": "pattern:" + key, "name": name, "up": True, "on": bool(lit),
                          "bri": lit[0]["bri"] if lit else 60})
         out = {}
@@ -172,6 +181,8 @@ class Hue:
             key = everything if r["id"] == "all" else r["id"]
             if key.startswith("group:"):
                 key += everything
+            if mine:
+                key = mine + "/" + key
             out[str(binascii.crc32(key.encode()) & 0xFFFFFF)] = r
         return out
 
@@ -195,10 +206,14 @@ class Hue:
                 "uniqueid": "00:17:88:01:00:%02x:%02x:%02x-0b" % (n >> 16, n >> 8 & 255, n & 255),
                 "swversion": "1.46.13_r26312"}
 
+    def _names(self):
+        return names(self.app.cfg["set"])
+
     def _about(self):
+        mac, bridge, _ = self._names()
         return {"name": "X-mass Lights", "datastoreversion": "70", "swversion": "1941132080",
-                "apiversion": "1.41.0", "mac": ":".join(MAC[i:i + 2] for i in range(0, 12, 2)),
-                "bridgeid": BRIDGE, "factorynew": False, "replacesbridgeid": None,
+                "apiversion": "1.41.0", "mac": ":".join(mac[i:i + 2] for i in range(0, 12, 2)),
+                "bridgeid": bridge, "factorynew": False, "replacesbridgeid": None,
                 "modelid": "BSB002", "starterkitid": ""}
 
     async def _set(self, number, r, body, address):
@@ -273,7 +288,8 @@ class Hue:
         auth = self.app.auth
         if path == "/description.xml":
             ip = self.app.ip()
-            return 200, "text/xml", ABOUT % (ip, ip, MAC, UUID)
+            mac, _, uuid = self._names()
+            return 200, "text/xml", ABOUT % (ip, ip, mac, uuid)
         p = path.strip("/").split("/")[2:]
         if method == "POST" and not p:
             if not auth.echo_may_join():
@@ -324,11 +340,14 @@ class Hue:
         for line in text.split("\r\n"):
             if line.startswith("st:"):
                 want = line[3:].strip()
-        kinds = KINDS if want == "ssdp:all" else [k for k in KINDS if k == want]
+        _, bridge, uuid = self._names()
+        kinds = ("upnp:rootdevice", "urn:schemas-upnp-org:device:basic:1", "uuid:" + uuid)
+        if want != "ssdp:all":
+            kinds = [k for k in kinds if k == want]
         return ["HTTP/1.1 200 OK\r\nHOST: %s:%d\r\nEXT:\r\nCACHE-CONTROL: max-age=100\r\n"
                 "LOCATION: http://%s:80/description.xml\r\nSERVER: Hue/1.0 UPnP/1.0 IpBridge/1.41.0\r\n"
                 "hue-bridgeid: %s\r\nST: %s\r\nUSN: uuid:%s%s\r\n\r\n"
-                % (ANYONE, PORT, self.app.ip(), BRIDGE, k, UUID, "" if k.startswith("uuid") else "::" + k)
+                % (ANYONE, PORT, self.app.ip(), bridge, k, uuid, "" if k.startswith("uuid") else "::" + k)
                 for k in kinds]
 
     async def run(self, opener):
@@ -359,7 +378,7 @@ class Hue:
                             sock.sendto(reply.encode(), address)
                         except OSError:
                             pass
-            await asyncio.sleep_ms(20)
+            await asyncio.sleep_ms(POLL)
 
 
 def open_socket(ip):

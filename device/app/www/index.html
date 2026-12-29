@@ -218,6 +218,12 @@ p.bad{color:var(--bad)!important}
 <div class="row"><button class="go">Join</button><button type="button" id="wall">Save on every board</button></div>
 <p style="margin:10px 0 0">Join restarts this board on that network. If it cannot find the other lights there, it goes back by itself in about 2 minutes. Save on every board changes nothing now: they use that network if the present one goes away.</p></form>
 <p id="wsay" role="status" style="margin:10px 0 0"></p></div>
+<div class="card"><h2>Set of lights</h2><p id="setnow"></p>
+<div class="f"><label for="setname">Move to the set</label><input type="text" id="setname" maxlength="16" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="porch">
+<label for="setlead">It is the server there</label><input type="checkbox" id="setlead"></div>
+<button id="setgo"></button>
+<p style="margin:10px 0 0">Several sets can share a Wi-Fi, each with its own server, page and names for Alexa. Empty is the usual set. If there is no server in the set you move it to, this board comes back by itself in about 2 minutes.</p>
+<p id="setsay" role="status" style="margin:10px 0 0"></p></div>
 <div class="card"><h2>About this board</h2><dl id="info"></dl><div class="row" style="margin-top:14px"><button id="promote">Make this board the server</button><button id="restart"></button><button id="shutdown" hidden></button></div></div>
 </div>
 <div id="server" hidden>
@@ -362,12 +368,21 @@ function drawCfg(){
   $('status_sleep').checked=cfg.status_sleep;
 }
 function drawInfo(b){
-  if(wfor!==b.id){wfor=b.id;net=null;$('wform').hidden=true;$('wword').value='';tell('wsay','')}
+  if(wfor!==b.id){wfor=b.id;net=null;$('wform').hidden=true;$('wword').value='';tell('wsay','');tell('setsay','')}
   $('wnow').textContent=b.info.ssid?'On '+b.info.ssid+'. Signal: '+air(b.info.signal):b.info.signal==null?'On a cable.':'Signal: '+air(b.info.signal);
   const i=b.info;pairs($('info'),facts(b));
   $('findr').max=$('leds').max=i.most_leds;
   $('promote').hidden=b.role==='server'&&isServer||tiny(b);
+  $('setnow').textContent='It is in '+(b.set?'the set '+b.set:'the usual set')+'.';
+  $('setlead').disabled=tiny(b);if(tiny(b))$('setlead').checked=false;
   $('shutdown').hidden=!isPi(b);
+}
+async function moveSet(){
+  const b=chosen()[0],to=$('setname').value.trim().toLowerCase(),lead=$('setlead').checked;
+  try{const r=await call(url('set'),{set:to,server:lead});if(r.missed.length)return tell('setsay',nameOf(b)+' did not answer',true)}
+  catch(e){return tell('setsay',e.told?e.message:'Cannot reach the lights',true)}
+  $('setname').value='';$('setlead').checked=false;
+  tell('setsay',nameOf(b)+' is moving to '+(to?'the set '+to:'the usual set')+'. '+(lead?'Its page will be http://xmas-'+(to||'lights')+'.local. ':'')+'Here it will show as offline: then choose Forget.');
 }
 const isPi=b=>/^Raspberry Pi/.test(b.info.board||'');
 function choose(to){if(!$('fbox').hidden)stop();if(testing!==null)test(null);sel=to;queue=null;note('');say('');before='';address();show(true)}
@@ -533,7 +548,7 @@ const tiny=b=>/2040/.test(b.info&&b.info.board);
 const air=s=>s==null?'Cable':(s>=-60?'Excellent':s>=-75?'Good':'Poor')+' ('+s+' dBm)';
 function drawBadge(){const n=boards.filter(b=>wrong(b).length).length+(stat.update&&stat.update.new?1:0),t=$('tab-status');t.textContent='Status';if(n){const i=document.createElement('i');i.textContent=n;t.append(i)}t.setAttribute('aria-label','Status'+(n?', '+n+(n>1?' boards need':' board needs')+' a look':''))}
 async function loadStatus(){try{stat=await call('/api/status');drawStatus()}catch(e){}}
-const facts=b=>{const i=b.info;return{Role:b.role==='server'?'Server':'Client',Board:i.board,ID:b.id,Address:i.ip||'–',Version:i.version+(i.trial?' (on trial)':i.failed?' (the last update did not work)':''),Signal:air(i.signal),'Wi-Fi':i.ssid||(i.signal==null?'–':'not known'),'Running for':span(i.uptime)+({power:', since the power came on',froze:', since it stopped working',error:', since an error',update:', since an update',asked:', since it was asked to restart',off:', since it was shut down',wifi:', since its Wi-Fi was changed'}[i.why]||''),'Wi-Fi joined':i.joins===1?'once':i.joins+' times','Power in use':'about '+(i.ma/1000).toFixed(2)+' A of '+b.limit_ma/1000+' A','Free memory':i.memory>1e8?Math.round(i.memory/1048576)+' MB':Math.round(i.memory/1024)+' KB','Slowest picture':i.slowest_ms+' ms'}};
+const facts=b=>{const i=b.info;return{Role:b.role==='server'?'Server':'Client',...(b.set?{Set:b.set}:{}),Board:i.board,ID:b.id,Address:i.ip||'–',Version:i.version+(i.trial?' (on trial)':i.failed?' (the last update did not work)':''),Signal:air(i.signal),'Wi-Fi':i.ssid||(i.signal==null?'–':'not known'),'Running for':span(i.uptime)+({power:', since the power came on',froze:', since it stopped working',error:', since an error',update:', since an update',asked:', since it was asked to restart',off:', since it was shut down',wifi:', since its Wi-Fi was changed'}[i.why]||''),'Wi-Fi joined':i.joins===1?'once':i.joins+' times','Power in use':'about '+(i.ma/1000).toFixed(2)+' A of '+b.limit_ma/1000+' A','Free memory':i.memory>1e8?Math.round(i.memory/1048576)+' MB':Math.round(i.memory/1024)+' KB','Slowest picture':i.slowest_ms+' ms'}};
 const pairs=(el,o)=>el.replaceChildren(...Object.entries(o).flatMap(([k,v])=>{const a=document.createElement('dt'),d=document.createElement('dd');a.textContent=k;d.textContent=v;return[a,d]}));
 const COLS=[['name','Name',b=>nameOf(b).toLowerCase()],['up','Online',b=>b.online?0:1],['shows','Showing',b=>b.state?(b.state.on?b.state.pattern:'~'):'~~'],['signal','Signal',b=>b.info?-(b.info.signal??0):999],['uptime','Running for',b=>b.info?b.info.uptime:0],['ma','Power',b=>b.info?-b.info.ma:0],['version','Version',b=>b.info?b.info.version:''],['ip','Address',b=>b.info&&b.info.ip?+b.info.ip.split('.')[3]:999]];
 function drawStatus(){
@@ -738,6 +753,7 @@ async function promote(id){
   setTimeout(()=>location.href='http://'+ip+'/#lights/'+encodeURIComponent(stay),15000);
 }
 $('promote').onclick=()=>promote(sel);twice($('restart'),'Restart',()=>restart(chosen()[0]),'Press again to restart');twice($('shutdown'),'Shut down',()=>shutdown(chosen()[0]),'Press again to shut down');$('takeover').onclick=()=>promote(me);
+twice($('setgo'),'Move',()=>moveSet(),'Press again to move');
 $('forget').onclick=async()=>{try{await call(url('forget'),{});await refresh()}catch(e){if(e.told)note(e.message)}};
 for(const k of ['brightness','speed','size']){
   $(k).oninput=()=>send({[k]:+$(k).value});

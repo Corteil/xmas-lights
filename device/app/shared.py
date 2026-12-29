@@ -10,6 +10,16 @@ NAMES = {"groups": list, "boards": dict, "place": dict, "schedules": list, "sett
 # For the whole system. "hash", "salt", "key" and "echo" are added by auth.py.
 SETTINGS = {"host": "xmas-lights", "alexa": True, "alexa_name": "Decorations",
             "alexa_patterns": True, "password": False}
+
+
+def usual(name):
+    """The settings to start with. Each set of lights has its own names, for the
+    page and for Alexa, or two servers would both answer to the same ones."""
+    if not name:
+        return SETTINGS
+    return dict(SETTINGS, host="xmas-" + name, alexa_name=name[0].upper() + name[1:].replace("-", " ") + " decorations")
+
+
 SECRET = ("hash", "salt", "key", "echo")
 PART = 500          # characters sent at a time
 
@@ -45,6 +55,16 @@ class Shared:
         with open(path + ".new", "w") as f:
             json.dump({"ver": ver, "data": data}, f)
         os.rename(path + ".new", path)
+
+    def clear(self):
+        """For a board moving to another set of lights: these belong to the old one."""
+        self._coming = {}
+        for name in NAMES:
+            self.docs[name] = (0, NAMES[name]())
+            try:
+                os.remove(self._path(name))
+            except OSError:
+                pass
 
     def parts(self, name):
         """The document cut into messages."""

@@ -3,7 +3,8 @@
 Christmas (and Halloween) lights on Pimoroni Plasma 2350 W and Plasma Stick
 2040 W boards, controlled from a web page or by Alexa, with no cloud service.
 Every board joins the Wi-Fi; one is the server and the others follow it, all in
-step. A Raspberry Pi (up to a Pi 4) with a Unicorn HAT can be the server.
+step. A Raspberry Pi, down to a Pi Zero W, can be the server or one of the
+lights, with any of Pimoroni's Unicorn HATs, a string of LEDs, or none.
 
 You need your own `device/secrets.py`: copy `device/secrets.example.py`.
 
@@ -18,6 +19,7 @@ You need your own `device/secrets.py`: copy `device/secrets.example.py`.
 | Update one | `python3 tools/push.py Stars` |
 | Try it with no boards | `python3 tools/simulate.py --boards 4` |
 | See a pattern in the terminal | `python3 tools/preview.py rainbow` |
+| Set up a Raspberry Pi | see below: one command on the Pi |
 | Run the tests | `python3 -B -m unittest discover -s tests` |
 
 If `xmas-lights.local` is not found, add `--server` and the server's address to
@@ -132,7 +134,7 @@ To make a release: change `VERSION` in `device/app/app.py`, commit, push, then
 ## The debug log
 
 The Raspberry Pi keeps a log of everything: each message between the boards
-(with repeats and lost ones), each web request and change, Alexa, and once a
+(with repeats and lost ones; a Pi Zero leaves out the routine reports), each web request and change, Alexa, and once a
 minute the health of the Pi and the boards. See it live at
 http://xmas-lights.local/log, or through Status, "Full debug log".
 `python3 tools/get_log.py` fetches all of it into `logs/`.
@@ -153,22 +155,71 @@ freezes, the log says where. Passwords, keys and the location are left out.
 4. On the page, under **Board settings**, test the colours and find the number
    of LEDs.
 
-## A Raspberry Pi with a Unicorn HAT
+## A Raspberry Pi
 
-A Pi up to a Pi 4, with the original 8x8 HAT, can be one of the lights, and the
-server. Its code is in `pi/`; the app is the same one the boards run.
+Any Raspberry Pi can be one of the lights, the server, or both. Its code is in
+`pi/`; the app is the same one the boards run.
 
-1. In Raspberry Pi Imager choose the Pi, **Raspberry Pi OS Lite (64-bit)** and
-   the card. In the settings: host name `xmas-pi`, user `pi`, the Wi-Fi, time
-   zone, and SSH with this computer's public key (`~/.ssh/id_ed25519.pub`).
-2. Start the Pi with the card, wait a few minutes, then run:
+1. In Raspberry Pi Imager choose the Pi, **Raspberry Pi OS Lite** and the card.
+   A Pi Zero W, Zero or Pi 1 needs the **32-bit** one; the others can have
+   either. In the settings: a host name such as `xmas-pi`, the Wi-Fi (2.4 GHz
+   for a Zero W), time zone, and SSH.
+2. Start the Pi with the card, wait a few minutes, log in to it, and run:
 
-       python3 tools/setup_pi.py pi@xmas-pi.local --name Unicorn
+       curl -fsSL https://raw.githubusercontent.com/Corteil/xmas-lights/main/pi/install.sh | sudo bash
 
-3. On the page, select it and choose **Make this board the server**, if wanted.
+   It asks which LEDs there are, and whether there is a server already. Run it
+   again at any time to bring the Pi up to date; settings are kept. To change the
+   LEDs, or to answer the questions beforehand:
 
-After that `push.py` updates it with the rest. Its headphone socket is turned
-off, as the HAT uses the same hardware.
+       curl -fsSL https://raw.githubusercontent.com/Corteil/xmas-lights/main/pi/install.sh | sudo bash -s -- --leds none --server
+
+If boards are set up already, give the Pi the same update key, or the server
+cannot update it: the installer asks for it. Or do it all from the computer that
+set up the boards, which has the key:
+
+    python3 tools/setup_pi.py pi@xmas-pi.local --leds hat --name Unicorn
+
+| `--leds` | What | Which Pi |
+|---|---|---|
+| `hat` | Unicorn HAT, 8x8 | up to a Pi 4 |
+| `phat` | Unicorn pHAT, 8x4 | up to a Pi 4 |
+| `hd` | Unicorn HAT HD or Ubercorn, 16x16 | any |
+| `mini` | Unicorn HAT Mini, 17x7 | any |
+| `string` | WS2812 string, up to 300 (`--count 50`), data on GPIO 18 | up to a Pi 4 |
+| `none` | no LEDs: the server and web page only | any |
+
+A string needs its own 5 V supply, with its ground joined to the Pi's. Set
+**Max current** on the page to suit the supply. With `hat`, `phat` or `string`
+the headphone socket is turned off, as they use the same hardware. A panel is
+used as one long string that goes back and forth.
+
+After that `push.py` updates it with the rest.
+
+### How many boards?
+
+There is no fixed limit. A Pi Zero W as the server should manage about 50 boards
+with no LEDs of its own, or about 25 with a panel. This is worked out from
+measurements on a faster computer, not yet tried on a Zero W. A home router may
+stop sooner: many allow only about 30 devices on 2.4 GHz.
+
+## More than one server
+
+Several **sets** of lights can share a Wi-Fi, each with its own server, page,
+groups, schedules and Alexa names. They take no notice of each other.
+
+- The usual set has no name, and its page is http://xmas-lights.local. One called
+  `porch` is at http://xmas-porch.local, and to Alexa all of it is "Porch
+  decorations", with patterns such as "porch rainbow".
+- To start a set on a new Pi: tell the installer you want a second set, or use
+  `--set porch --server`. A new board: `setup_board.py ... --set porch --role server`.
+- To move a board: Settings, the board, **Set of lights**. Tick the box if it is
+  to be the server there. If it finds no server in that set it comes back by
+  itself in about 2 minutes. Then choose **Forget** for it in the old set.
+- Each set has its own schedules, so set the location in each one.
+
+All the boards in the usual set can stay on an older version. A board needs this
+version before it can move.
 
 ## If the server board fails
 

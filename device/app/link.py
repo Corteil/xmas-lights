@@ -29,10 +29,18 @@ class Link:
         self.number = 0
         self.start = int.from_bytes(os.urandom(3), "big")    # differs after a restart
         self.latest = {}        # address -> (its start, newest number taken)
+        self.mark = b""         # put in front of all we send, and wanted on all we take: see use()
+
+    def use(self, name):
+        """Only talk to boards in this set of lights. Several sets, each with a
+        server, can then share a Wi-Fi. "" is the usual set, with no mark, which
+        is what boards from before there were sets are in. A marked message is
+        not JSON to them, so they leave it alone."""
+        self.mark = name.encode() + b"\n" if name else b""
 
     def send(self, address, message):
         try:
-            self.sock.sendto(json.dumps(message).encode(), address)
+            self.sock.sendto(self.mark + json.dumps(message).encode(), address)
         except OSError:
             pass            # no Wi-Fi just now: whoever asked will try again
 
@@ -55,9 +63,15 @@ class Link:
         finally:
             del self.waiting[number]
 
+    def mine(self, data):
+        """Is this from our set of lights?"""
+        return data.startswith(self.mark or b"{")
+
     def take(self, data, address):
+        if not self.mine(data):
+            return
         try:
-            m = json.loads(data.decode())
+            m = json.loads(data[len(self.mark):].decode())
             kind = m["t"]
         except (ValueError, KeyError, TypeError):
             return
