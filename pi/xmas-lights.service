@@ -9,10 +9,11 @@ NotifyAccess=main
 ExecStart=/opt/xmas-lights/env/bin/python /opt/xmas-lights/start.py
 # Restarted if it stops, or if the lights have not moved for 20 seconds.
 WatchdogSec=20
-TimeoutStartSec=40
+# a Pi Zero needs a while to load it all
+TimeoutStartSec=180
 Restart=always
 RestartSec=2
-# The HAT's LEDs need root. It can write only to its own folder.
+# The LEDs need root. It can write only to its own folder.
 StateDirectory=xmas-lights
 StateDirectoryMode=0700
 # The xmas command of the version running, for everyone: see host.share_cli

@@ -11,8 +11,8 @@ import wifi
 import when
 from checks import check_groups, check_place, check_schedules, check_settings
 from link import EVERYONE
-from shared import SECRET, SETTINGS
-from state import hexed
+from shared import SECRET, usual
+from state import hexed, set_name
 
 LOOK = ("pattern", "colours", "size", "pick", "flash", "second", "choice")
 # After a schedule event the server checks each board is showing it, and puts it
@@ -207,7 +207,7 @@ class Server(fleet.Fleet):
             if not r:
                 missed.append(b)
             elif "error" in r:
-                raise ValueError(r["error"])
+                raise ValueError("update that board first" if r["error"] == "cannot do set" else r["error"])
             elif what == "config" and self.is_server():
                 self.remember(b, r["report"]["name"])
         return missed
@@ -284,7 +284,8 @@ class Server(fleet.Fleet):
         out = check_settings(new, names)
         out.update(await self.app.auth.change(new))
         have = self.shared.get("settings")
-        if any(have.get(k, SETTINGS.get(k)) != out[k] for k in out):
+        start = usual(self.app.cfg["set"])
+        if any(have.get(k, start.get(k)) != out[k] for k in out):
             self.shared.set("settings", dict(have, **out))
         if self.app.net:
             self.app.net.rename(self.app.hostname())
@@ -322,6 +323,14 @@ class Server(fleet.Fleet):
         for s in rows:
             s["events"] = schedule.events(s)
         return out
+
+    def check_set(self, body):
+        """{"set": name, "server": true if it is to lead that set}"""
+        body = body if isinstance(body, dict) else {}
+        name = set_name(body.get("set"))
+        if name == self.app.cfg["set"]:
+            raise ValueError("it is in that set already")
+        return {"set": name, "server": body.get("server") is True}
 
     def forget(self, who):
         if self.online(who):

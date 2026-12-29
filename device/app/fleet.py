@@ -12,7 +12,7 @@ import json
 from link import EVERYONE, Link
 import patterns
 from state import rgb
-from shared import SETTINGS, Shared
+from shared import Shared, usual
 
 WHY = {"power": " (power came on)", "froze": ": it had stopped working", "error": " after an error",
        "update": " for an update", "asked": ", as asked", "wifi": " to change its Wi-Fi",
@@ -22,6 +22,7 @@ DEAF = 120000           # ms with nothing heard before a client joins the Wi-Fi 
 CUT = 120000            # ms hearing the server, but no answer to its reports: the same
 CALL = 5000             # ms between calls, and between reports
 GONE = 16000            # ms without a word before a board counts as offline
+MOVED = 120000          # ms for a board to find the server of the set it was moved to
 
 
 class Fleet:
@@ -29,6 +30,8 @@ class Fleet:
         self.app = app
         self.shared = Shared(root)
         self.link = Link(sock, self.message)
+        self.link.use(app.cfg["set"])
+        self._from = None       # moved to another set, but its server not heard yet: (the old set, until when)
         self.boards = {}        # server: id -> [address, last heard, report, lock]
         self.server = None      # client: {"id", "address", "seen", "ip"}
         self.term = app.cfg["term"]
@@ -127,6 +130,7 @@ class Fleet:
         if term > self.term:
             self.app.set_role("client", term)
         self.term = max(self.term, term)
+        self._from = None
         self.server = {"id": who, "address": address, "seen": self.now, "ip": m.get("ip")}
         self._cheer(m)
         if address != self._last:
@@ -174,6 +178,8 @@ class Fleet:
                 app.test(data)
             elif what == "promote":
                 self.promote(data)
+            elif what == "set":
+                self.change_set(data)
             elif what == "restart":
                 app.restart_soon()
             elif what == "shutdown":
@@ -198,11 +204,51 @@ class Fleet:
         raise ValueError("a Plasma Stick is too small to be the server")
 
     def settings(self):
-        return dict(SETTINGS, **self.shared.get("settings"))
+        return dict(usual(self.app.cfg["set"]), **self.shared.get("settings"))
+
+    # -- more than one set of lights on the same Wi-Fi
+
+    def change_set(self, data):
+        """Leave this set of lights for another, as a client or as its server."""
+        name, server = data["set"], data.get("server") is True
+        if name == self.app.cfg["set"]:
+            raise ValueError("it is in that set already")
+        if server and not self.app.full:
+            raise ValueError("a Plasma Stick is too small to be the server")
+        if self.app.updater.busy or self.app.updater.trial:
+            raise ValueError("an update is going on: try again in a few minutes")
+        old = self.app.cfg["set"]
+
+        async def go():
+            await asyncio.sleep_ms(1000)        # let the answer go out
+            self.enter(name)
+            if server:
+                self.promote()
+            else:
+                self._from = old, self.now + MOVED
+        asyncio.create_task(go())
+
+    def enter(self, name):
+        """Start again in this set. What the old one shared stays behind."""
+        self.app.cfg = dict(self.app.cfg, set=name)
+        self.link.use(name)
+        self.link.latest = {}
+        self.shared.clear()
+        self.server = self._last = self._from = None
+        self.boards = {}
+        self._gone, self._follow, self._hand, self._times, self.term = set(), {}, {}, [], 0
+        self._next = 0
+        self.joined()
+        self.app.set_role("client", 0)      # keeps the set as well
+        if self.app.net:
+            self.app.net.rename(self.app.hostname())
 
     # -- calling out and reporting
 
     def tick(self):
+        if self._from and self.now > self._from[1]:
+            print("no server found in that set: going back")
+            self.enter(self._from[0])
         if self.now < self._next:
             return
         self._next = self.now + CALL

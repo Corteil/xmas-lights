@@ -53,6 +53,7 @@ a.add_argument("--string", choices=("dots", "stars", "strip", "other"))
 a.add_argument("--spacing", type=int, dest="spacing_mm", help="mm between LEDs")
 a.add_argument("--limit-ma", type=int, dest="limit_ma")
 a.add_argument("--role", choices=("server", "client"))
+a.add_argument("--set", help="which set of lights, if there is more than one on this Wi-Fi")
 o = a.parse_args()
 if not o.board:
     for s in boards():
@@ -104,7 +105,14 @@ import sys, json
 sys.path.insert(0, '/app_a')
 import board, state
 new = json.loads(%r)
-cfg = state.check_config(board.load(), new)
+old = board.load()
+cfg = state.check_config(old, new)
+if 'set' in new and state.set_name(new['set']) != old['set']:
+    import os, shared
+    cfg['set'], cfg['term'] = state.set_name(new['set']), 0
+    for n in list(shared.NAMES) + ['server']:       # these belong to the old set
+        try: os.remove('/' + n + '.json')
+        except OSError: pass
 if 'role' in new: cfg['role'] = new['role']
 board.save(cfg)
 print(cfg)

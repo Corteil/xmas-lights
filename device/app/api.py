@@ -68,7 +68,7 @@ async def handle(app, method, path, body):
                 if not f.is_server() and target != app.id:
                     raise ValueError("this board is not the server")
                 return 200, await f.wifi(target, body)
-            if what not in ("state", "config", "identify", "find", "test", "promote", "restart", "shutdown"):
+            if what not in ("state", "config", "identify", "find", "test", "promote", "restart", "shutdown", "set"):
                 return 404, {"error": "not found"}
             if not f.is_server() and target != app.id:
                 raise ValueError("this board is not the server")
@@ -84,6 +84,12 @@ async def handle(app, method, path, body):
                 body = body.get("colour") if isinstance(body, dict) else None
                 if body is not None and (isinstance(body, bool) or body not in (0, 1, 2)):
                     raise ValueError("colour must be 0, 1 or 2, or null to stop")
+            elif what == "set":
+                if target == "all" or target.startswith("group:"):
+                    raise ValueError("only one board at a time")
+                body = f.check_set(body)
+                if target == app.id and f.is_server() and any(f.online(b) for b in f.boards):
+                    raise ValueError("this is the server here: make another board the server first")
             elif what in ("restart", "shutdown"):
                 if target == "all" or target.startswith("group:"):
                     raise ValueError("only one board at a time")

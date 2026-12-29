@@ -8,6 +8,7 @@ CONFIG = "/config.json"
 DEFAULTS = {
     "name": "",
     "role": "client",
+    "set": "",              # which set of lights it is in, if there are several: see link.py
     "term": 0,
     "leds": 50,
     "order": "RGB",

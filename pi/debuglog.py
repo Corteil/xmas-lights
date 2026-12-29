@@ -202,6 +202,13 @@ def attach(app, log, page):
     # -- messages between the boards
     sock = link.sock
 
+    def usual(data):
+        """The reports every few seconds, and the answers. With 25 boards they are
+        hundreds of MB a day: too much for a Pi Zero, whose log leaves them out.
+        The health lines say how each board is."""
+        return few and data[len(link.mark):].startswith((b'{"t": "here"', b'{"t": "time"'))
+    few = os.cpu_count() == 1
+
     class Socket:
         def sendto(self, data, address):
             try:
@@ -209,12 +216,14 @@ def attach(app, log, page):
             except OSError as e:
                 log.add("udp >", "%s: not sent, %r: %s" % (who(address), e, data.decode("utf-8", "replace")), True)
                 raise
-            log.add("udp >", "%s: %s" % (who(address), data.decode("utf-8", "replace")))
+            if not usual(data):
+                log.add("udp >", "%s: %s" % (who(address), data.decode("utf-8", "replace")))
             return n
 
         def recvfrom(self, n):
             data, address = sock.recvfrom(n)
-            log.add("udp <", "%s: %s" % (who(address), data.decode("utf-8", "replace")))
+            if link.mine(data) and not usual(data):
+                log.add("udp <", "%s: %s" % (who(address), data.decode("utf-8", "replace")))
             return data, address
 
         def __getattr__(self, name):
