@@ -143,6 +143,7 @@ class Sets(unittest.IsolatedAsyncioTestCase):
         # with all a Pi says about its LEDs, a report still fits in one message
         b.app.lamps = {"kind": "string", "kinds": ["hat", "phat", "string", "hd", "mini", "none"], "most_ma": 100000,
                        "fault": "x" * 100}
+        b.app.change_config({"matrix": {"w": 17, "h": 7, "columns": False, "move": "diagonal"}})
         self.assertLess(len(json.dumps(b.app.report())), 1300)
         await self.until(lambda: any(x["info"].get("most_ma") for x in a.app.fleet.overview()["boards"]))
 

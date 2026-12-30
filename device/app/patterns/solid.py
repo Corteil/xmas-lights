@@ -3,6 +3,7 @@ Pressing it again in the app moves to the next colour."""
 import modes
 
 NAME = "Solid"
+LINE = ("chase",)
 COLOURS = ((255, 0, 0), (255, 90, 0), (255, 200, 0), (0, 255, 0),
            (0, 200, 255), (0, 0, 255), (170, 0, 255), (255, 190, 110))
 PICK = True     # shows one colour of the list at a time

@@ -82,8 +82,8 @@ async def handle(app, method, path, body):
                     raise ValueError("led must be a number, or null to stop")
             elif what == "test":
                 body = body.get("colour") if isinstance(body, dict) else None
-                if body is not None and (isinstance(body, bool) or body not in (0, 1, 2)):
-                    raise ValueError("colour must be 0, 1 or 2, or null to stop")
+                if body is not None and (isinstance(body, bool) or body not in (0, 1, 2, 3)):
+                    raise ValueError("colour must be 0, 1 or 2, 3 for a panel's layout, or null to stop")
             elif what == "lamps":
                 if target == "all" or target.startswith("group:"):
                     raise ValueError("only one board at a time")

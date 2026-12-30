@@ -209,6 +209,20 @@ def curtain(buf, pal, n, t, mm=100):
 
 
 @micropython.viper
+def spread(buf: ptr8, line: ptr8, source: ptr16, n: int):
+    """Give LED i the colour of LED source[i] in line."""
+    i = 0
+    o = 0
+    while i < n:
+        p = source[i] * 3
+        buf[o] = line[p]
+        buf[o + 1] = line[p + 1]
+        buf[o + 2] = line[p + 2]
+        o += 3
+        i += 1
+
+
+@micropython.viper
 def total(buf: ptr8, gamma: ptr16, n: int) -> int:
     """Sum of all channels after gamma, 0-255 each. Used for the power limit."""
     i = 0

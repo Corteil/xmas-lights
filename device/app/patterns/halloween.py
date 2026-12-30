@@ -2,6 +2,7 @@
 import fx
 
 NAME = "Halloween"
+LINE = True
 GROUP = "Halloween"
 COLOURS = ((255, 80, 0), (0, 0, 0), (140, 0, 255), (0, 0, 0), (60, 255, 0), (0, 0, 0))
 BAND = 400      # mm in each band

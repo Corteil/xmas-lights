@@ -203,6 +203,22 @@ p.bad{color:var(--bad)!important}
 </div>
 <button id="save">Save settings</button>
 <p id="msg" role="status"></p></div>
+<div class="card" id="panel" hidden><h2>Panel layout</h2>
+<label class="ck"><input type="checkbox" id="mon"> The LEDs are a panel, in rows and columns</label>
+<div id="mbox"><div class="f" style="margin-top:12px">
+<label for="mw">Columns (LEDs across)</label><input type="number" id="mw" min="1" max="2000">
+<label for="mh">Rows (LEDs down)</label><input type="number" id="mh" min="1" max="2000">
+</div><div class="f" style="grid-template-columns:minmax(0,1fr)">
+<label for="mfrom">First LED, seen from the front</label><select id="mfrom" style="width:100%"><option value="tl">Top left<option value="tr">Top right<option value="bl">Bottom left<option value="br">Bottom right</select>
+<label for="mcols">The wire goes along the</label><select id="mcols" style="width:100%"><option value="">Rows<option value="1">Columns</select>
+<label for="mzig">Each line</label><select id="mzig" style="width:100%"><option value="1">Back and forth (zigzag)<option value="">Always the same way</select>
+<label for="mmove">Moving patterns go</label><select id="mmove" style="width:100%"><option value="right">Left to right<option value="left">Right to left<option value="down">Down<option value="up">Up<option value="diagonal">Diagonally<option value="wire">Along every LED, row by row</select>
+<label for="mfill">Each colour fills</label><select id="mfill" style="width:100%"><option value="led">One LED<option value="columns">Whole columns<option value="rows">Whole rows</select>
+<label for="mwide" id="mwidel">How many together</label><input type="number" id="mwide" min="1" max="16">
+<p id="mnote">For a lamp, or behind a diffuser, where the colours of single LEDs mix. More together keeps them further apart.</p>
+</div></div>
+<div class="row"><button id="mgo">Save</button><button id="mshow">Show the layout</button><button id="mstop">Stop</button></div>
+<p id="msay" role="status" style="margin:10px 0 0"></p></div>
 <div class="card"><div id="test"><h2>Test the colours</h2>
 <p>The whole string lights in the colour you press. If you see a different colour, press Set colours.</p>
 <div id="trow" class="row"><button data-c="0">Red</button><button data-c="1">Green</button><button data-c="2">Blue</button><button id="tstop">Stop</button><button id="tset">Set colours</button></div>
@@ -378,7 +394,7 @@ const LAMPS={hat:'Unicorn HAT, 8x8',phat:'Unicorn pHAT, 8x4',hd:'Unicorn HAT HD 
 let lfor='';
 function drawLamps(b){
   const i=b.info,can=i.kinds;$('lamps').hidden=!can;
-  $('leds').hidden=$('ledsl').hidden=i.kind==='string';     // it is in the card above
+  $('leds').hidden=$('ledsl').hidden=i.kind==='string'||!!b.matrix;     // it is in another card
   $('amps').max=(i.most_ma||3000)/1000;
   if(!can)return;
   const key=JSON.stringify([b.id,i.kind,can,b.leds]);
@@ -405,7 +421,28 @@ async function useLamps(){
   catch(e){return tell('lsay',e.told?e.message:'Cannot reach the lights',true)}
   tell('lsay','Saved. '+nameOf(b)+' is restarting with these LEDs: it takes about half a minute.');
 }
+const WIRED={hat:[8,8,1,1],phat:[8,4,0,0],hd:[16,16,0,1],mini:[17,7,1,1]};      // as in pi/hats.py
+let mfor='';
+function drawPanel(b){
+  $('panel').hidden=b.matrix===undefined;if(b.matrix===undefined)return;
+  const key=JSON.stringify([b.id,b.matrix,b.info.kind,b.leds]);
+  if(mfor!==key){
+    if(!mfor.startsWith('["'+b.id+'"'))tell('msay','');
+    mfor=key;
+    const w=WIRED[b.info.kind]||[b.leds%8?b.leds:8,b.leds%8?1:b.leds/8,0,1],m=b.matrix||{w:w[0],h:w[1],from:'tl',columns:!!w[2],zigzag:!!w[3],move:'right'};
+    $('mon').checked=!!b.matrix;$('mw').value=m.w;$('mh').value=m.h;$('mfrom').value=m.from;$('mcols').value=m.columns?'1':'';$('mzig').value=m.zigzag?'1':'';$('mmove').value=m.move;$('mfill').value=m.fill||'led';$('mwide').value=m.wide||1;
+  }
+  $('mbox').hidden=!$('mon').checked;$('mwide').hidden=$('mwidel').hidden=$('mfill').value==='led';$('mshow').hidden=$('mstop').hidden=!b.matrix;
+}
+async function savePanel(){
+  const b=chosen()[0],on=$('mon').checked,m=on?{w:+$('mw').value,h:+$('mh').value,from:$('mfrom').value,columns:!!$('mcols').value,zigzag:!!$('mzig').value,move:$('mmove').value,fill:$('mfill').value,wide:+$('mwide').value}:null;
+  try{const r=await call(url('config'),{matrix:m});if(r.missed.length)return tell('msay',nameOf(b)+' did not answer',true);await refresh();drawCfg()}
+  catch(e){return tell('msay',e.told?e.message:'Not saved: cannot reach the lights',true)}
+  if(on)showPanel();else tell('msay','Saved: one long string');
+}
+function showPanel(){test(3);tell('msay','Look at the panel: the top row should be red, the left column blue, and the corner between them white. If not, change the settings above and save again. Press Stop to go back to the pattern.')}
 function drawInfo(b){
+  drawPanel(b);
   drawLamps(b);
   if(wfor!==b.id){wfor=b.id;net=null;$('wform').hidden=true;$('wword').value='';tell('wsay','');tell('setsay','')}
   $('wnow').textContent=b.info.ssid?'On '+b.info.ssid+'. Signal: '+air(b.info.signal):b.info.signal==null?'On a cable.':'Signal: '+air(b.info.signal);
@@ -802,6 +839,7 @@ $('fit').onclick=()=>{const p=pat();send({size:Math.max(p.size[1],Math.min(p.siz
 for(const b of $('levels').children)b.onclick=()=>send({brightness:+b.dataset.v});
 $('defaults').onclick=()=>send({colours:null,...(pat().pick?{pick:0}:{}),...(pat().flash?{second:null}:{})});
 $('next').onclick=nextColour;
+$('mon').onchange=$('mfill').onchange=()=>drawPanel(chosen()[0]);$('mgo').onclick=savePanel;$('mshow').onclick=showPanel;$('mstop').onclick=()=>{test(null);tell('msay','')};
 $('lgo').onclick=useLamps;$('lkind').onchange=$('lcount').oninput=()=>noteLamps(chosen()[0]);
 $('flash').onchange=()=>send({flash:$('flash').checked});
 $('second').oninput=()=>send({second:$('second').value});

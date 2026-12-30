@@ -198,7 +198,25 @@ A string needs its own 5 V supply, with its ground joined to the Pi's. Set
 string, and starts at 0.7 A, which is too little to light more than about 400
 LEDs. Long strings move less smoothly, as 1000 LEDs take 30 ms to send, and more
 so on a Pi Zero. The headphone socket is turned off, as it uses the same hardware
-as some of the LEDs. A panel is used as one long string that goes back and forth.
+as some of the LEDs.
+
+### Panels
+
+Any board can have a panel. In Settings, the board, **Panel layout**: the number of
+columns and rows, which corner the first LED is in, whether the wire goes along
+the rows or the columns, and whether it zigzags. **Save** then lights the top row
+red and the left column blue, to check it. Moving patterns such as Rainbow cross
+the panel in the direction you choose, and Icicles run down each column.
+
+In a lamp, or behind a diffuser, the colours of single LEDs mix. Set **Each colour
+fills** to whole columns or whole rows, and **How many together** to 2 or more for
+wider stripes. It is for every pattern: a Unicorn pHAT with 2 columns together
+shows four blocks of colour.
+
+The Unicorn HATs' wiring is filled in. It is used from the start on a new Pi; on
+one set up before 0.9.26, tick the box to have it. If a panel is mounted on its
+side, change the corner and rows or columns until the test looks right. Several
+panels joined together only work if the wire goes through them as if they were one.
 
 A Pi set up before 0.9.26 needs the installer once more before the page can offer
 every kind.

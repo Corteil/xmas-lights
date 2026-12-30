@@ -107,7 +107,7 @@ class App:
 
     def report(self):
         """All about this board, for the server and the web page."""
-        out = {k: self.cfg[k] for k in ("name", "role", "set", "leds", "order", "string", "spacing_mm", "limit_ma",
+        out = {k: self.cfg[k] for k in ("name", "role", "set", "leds", "order", "string", "spacing_mm", "matrix", "limit_ma",
                                         "status_light", "status_sleep")}
         out["state"] = self.state.current()
         out["info"] = self.info()
@@ -226,9 +226,20 @@ class App:
         self._find_until = self.up_ms + FIND_FOR
 
     def test(self, colour):
-        """Light the whole string red (0), green (1) or blue (2), to check the order."""
+        """Light the whole string red (0), green (1) or blue (2), to check the order.
+        3 shows a panel's top row and left column."""
+        if colour == 3 and not self.panel():
+            raise ValueError("this board has no panel")
         self._test = colour
         self._test_until = self.up_ms + FIND_FOR
+
+    def panel(self):
+        """The LEDs in rows and columns, or None for a string."""
+        m = self.cfg.get("matrix")
+        if not m or m["w"] * m["h"] != self.leds.n:
+            return None
+        import panel                # not in the Stick's memory unless it has one
+        return panel.Panel(m)
 
     # -- the animation
 
@@ -248,7 +259,11 @@ class App:
             self._find = None
             L.setup(self.cfg["leds"], self.cfg["order"], self.cfg["limit_ma"])
         if self._test is not None and self.up_ms < self._test_until:
-            fx.fill(L.buf, L.n, *[255 if i == self._test else 0 for i in range(3)])
+            p = self.panel() if self._test == 3 else None
+            if p:
+                p.show(L.buf)
+            else:
+                fx.fill(L.buf, L.n, *[255 if i == self._test else 0 for i in range(3)])
             L.show(60)
             return
         if self.up_ms < self._identify_until:
@@ -261,7 +276,7 @@ class App:
             L.off()
             return
         if self.draw is None:
-            self.draw = self.state.make(L.n, self.cfg["spacing_mm"])
+            self.draw = self.state.make(L.n, self.cfg["spacing_mm"], self.panel())
             now = self.state.current()
             fixed = patterns.speed_of(patterns.load(now["pattern"]), now.get("choice")) is None
             self.factor = 256 if fixed else patterns.speed_factor(now["speed"])

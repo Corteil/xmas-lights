@@ -2,6 +2,7 @@
 import fx
 
 NAME = "Rainbow"
+LINE = True
 COLOURS = ((255, 0, 0), (255, 200, 0), (0, 255, 0), (0, 200, 255), (0, 0, 255), (255, 0, 200))
 SIZE = (50, 5, 1000)     # one full rainbow, in 100 mm steps
 SIZE_NAME = "Rainbow length"

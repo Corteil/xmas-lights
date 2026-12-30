@@ -2,6 +2,7 @@
 import fx
 
 NAME = "Candy cane"
+LINE = True
 COLOURS = ((255, 0, 0), (255, 220, 190))
 BAND = 500      # mm in each band
 CHOICES = (("chase", "Chase"), ("still", "Still"))

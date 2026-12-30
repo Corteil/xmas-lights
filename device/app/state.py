@@ -192,13 +192,13 @@ class State:
             out["second"] = look.get("second", "#000000")
         return out
 
-    def make(self, n, mm=100):
+    def make(self, n, mm=100, panel=None):
         now = self.current()
         colours = [rgb(c) for c in now["colours"]]
         pick = now.get("pick", 0)
         return patterns.make(now["pattern"], n, colours[pick:] + colours[:pick],
                              now.get("size"), mm,
-                             rgb(now["second"]) if now.get("flash") else None, now.get("choice"))
+                             rgb(now["second"]) if now.get("flash") else None, now.get("choice"), panel)
 
     def save(self):
         out = dict(self.data)
@@ -236,6 +236,16 @@ def check_config(old, new):
         cfg["name"] = name.strip()
     if "leds" in new:
         cfg["leds"] = _whole(new["leds"], 1, MOST, "the LED count")
+    if "matrix" in new:         # a panel, which says how many LEDs there are: see panel.py
+        if new["matrix"] is None:
+            cfg["matrix"] = None
+        else:
+            import panel
+            cfg["matrix"] = m = panel.check(new["matrix"], MOST)
+            cfg["leds"] = m["w"] * m["h"]
+    m = cfg.get("matrix")
+    if m and cfg["leds"] != m["w"] * m["h"]:
+        raise ValueError("the panel is %d x %d: change its layout first" % (m["w"], m["h"]))
     if "order" in new:
         if new["order"] not in ORDERS:
             raise ValueError("no such colour order")

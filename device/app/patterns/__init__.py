@@ -24,6 +24,10 @@ kept apart (state.py); SIZE_FOR = (choice, ...) the choices that use SIZE.
 CHOICES = ((key, name), ...) is a list to choose from, the usual one first:
 make() then takes choice, a key. CHOICE_NAME is what the app calls it.
 
+On a panel (panel.py) every LED has its own light, unless there is LINE = True:
+the pattern then moves across it as a whole. LINE = (choice, ...) is for those
+choices only. DROPS = True runs down each column; it has a LENGTH in mm.
+
 draw fills the RGB buffer for time t (ms, already scaled by the speed setting).
 To add a pattern, add a file and put its name in ORDER.
 """
@@ -42,7 +46,7 @@ def load(key):
     return getattr(__import__("patterns." + key), key)
 
 
-def make(key, n, colours=None, size=None, mm=100, second=None, choice=None):
+def make(key, n, colours=None, size=None, mm=100, second=None, choice=None, panel=None):
     m = load(key)
     colours = tuple(colours) if colours else m.COLOURS
     if hasattr(m, "SIZE"):
@@ -52,7 +56,17 @@ def make(key, n, colours=None, size=None, mm=100, second=None, choice=None):
         kw["second"] = second
     if choice:
         kw["choice"] = choice
-    return m.make(colours, n, size, mm, **kw)
+    if panel is None:
+        return m.make(colours, n, size, mm, **kw)
+    if hasattr(m, "PANEL"):
+        return m.make(colours, n, size, mm, panel=panel, **kw)
+    line = getattr(m, "LINE", ())
+    how = "wire"
+    if line is True or (line and (choice or m.CHOICES[0][0]) in line):
+        how = "line"
+    elif hasattr(m, "DROPS"):
+        how, mm = "drops", max(1, m.LENGTH // panel.h)      # one to each column
+    return panel.draw(lambda n, mm: m.make(colours, n, size, mm, **kw), how, mm)
 
 
 def speed_of(m, choice=None):

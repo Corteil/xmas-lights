@@ -14,6 +14,7 @@ DEFAULTS = {
     "order": "RGB",
     "string": "dots",
     "spacing_mm": 100,
+    "matrix": None,         # rows and columns, for a panel: see panel.py
     "kind": "WS2812",
     "limit_ma": 1500,
     "status_light": 30,

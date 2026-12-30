@@ -4,6 +4,7 @@ by posting #cheerlights and a colour. The server reads it from the internet
 import modes
 
 NAME = "CheerLights"
+LINE = ("chase",)
 COLOURS = ()
 CHOICES = (("steady", "Steady"), ("flash", "Flash"), ("chase", "Chase"), ("random", "Random"))
 CHOICE_NAME = "Mode"

@@ -6,8 +6,8 @@ has the original 8x8 HAT.
 
 Each class takes the place of plasma.WS2812: `buffer` has 4 bytes for each LED,
 red, green, blue and a spare that is always 0. The app has already done
-brightness and gamma. The panels are used as one string that goes back and
-forth, so patterns do not jump from edge to edge.
+brightness and gamma. The HD and Mini are used as one string that goes back
+and forth.
 """
 import fcntl
 import importlib.util
@@ -156,6 +156,24 @@ KINDS = {
 }
 
 
+# How each one is wired: see panel.py. The first two are from Pimoroni's unicornhat
+# library; the others are how the classes above use them.
+WIRED = {
+    "hat": (8, 8, True, True),          # wide, high, along the columns, back and forth
+    "phat": (8, 4, False, False),
+    "hd": (16, 16, False, True),
+    "mini": (17, 7, True, True),
+}
+
+
+def layout(kind):
+    if kind not in WIRED:
+        return None
+    w, h, columns, zigzag = WIRED[kind]
+    return {"w": w, "h": h, "from": "tl", "columns": columns, "zigzag": zigzag, "move": "right",
+            "fill": "led", "wide": 1}
+
+
 fault = ""              # why the LEDs did not start
 
 
@@ -200,6 +218,9 @@ def change(root, cfg, kind, count=None):
     cfg = dict(cfg)
     if kind == "string" or (kind, most) != was or "leds" not in cfg:
         cfg["leds"] = most
+        m = cfg.get("matrix")
+        if kind != "string" or was[0] != "string" or m and m["w"] * m["h"] != most:
+            cfg["matrix"] = layout(kind)
     if was[0] == "string" and kind != "string":     # it had its own supply: a panel has the Pi's
         cfg["limit_ma"] = min(cfg.get("limit_ma", PANEL_MA), PANEL_MA)
     return cfg
