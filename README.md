@@ -173,7 +173,8 @@ Any Raspberry Pi can be one of the lights, the server, or both. Its code is in
 
    It asks which LEDs there are, and whether there is a server already. Run it
    again at any time to bring the Pi up to date; settings are kept. To change the
-   LEDs, or to answer the questions beforehand:
+   LEDs later, choose the Pi in the page's Settings: **LEDs on this Pi**. To answer
+   the questions beforehand:
 
        curl -fsSL https://raw.githubusercontent.com/Corteil/xmas-lights/main/pi/install.sh | sudo bash -s -- --leds none --server
 
@@ -189,13 +190,18 @@ set up the boards, which has the key:
 | `phat` | Unicorn pHAT, 8x4 | up to a Pi 4 |
 | `hd` | Unicorn HAT HD or Ubercorn, 16x16 | any |
 | `mini` | Unicorn HAT Mini, 17x7 | any |
-| `string` | WS2812 string, up to 300 (`--count 50`), data on GPIO 18 | up to a Pi 4 |
+| `string` | other WS2812 string or panel, up to 2000 (`--count 50`), data on GPIO 18 | up to a Pi 4 |
 | `none` | no LEDs: the server and web page only | any |
 
 A string needs its own 5 V supply, with its ground joined to the Pi's. Set
-**Max current** on the page to suit the supply. With `hat`, `phat` or `string`
-the headphone socket is turned off, as they use the same hardware. A panel is
-used as one long string that goes back and forth.
+**Max current** on the page to suit the supply: it can be up to 100 A for a
+string, and starts at 0.7 A, which is too little to light more than about 400
+LEDs. Long strings move less smoothly, as 1000 LEDs take 30 ms to send, and more
+so on a Pi Zero. The headphone socket is turned off, as it uses the same hardware
+as some of the LEDs. A panel is used as one long string that goes back and forth.
+
+A Pi set up before 0.9.26 needs the installer once more before the page can offer
+every kind.
 
 After that `push.py` updates it with the rest.
 

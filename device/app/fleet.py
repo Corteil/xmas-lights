@@ -178,6 +178,10 @@ class Fleet:
                 app.test(data)
             elif what == "promote":
                 self.promote(data)
+            elif what == "lamps":
+                if not app.change_lamps:
+                    raise ValueError("only a Raspberry Pi has a choice of LEDs")
+                app.change_lamps(data)
             elif what == "set":
                 self.change_set(data)
             elif what == "restart":

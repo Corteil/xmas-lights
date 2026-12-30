@@ -31,12 +31,9 @@ def settle(data, hats, leds="", count="", name="", role="", set_="", key=""):
     if new:
         leds = leds or "hat"
         cfg = {"name": name or NAMES[leds], "role": "client", "order": "RGB", "string": "other",
-               "spacing_mm": 100, "limit_ma": 700, "status_light": 0}
-    was = hats.chosen(data)
+               "spacing_mm": 100, "limit_ma": hats.PANEL_MA, "status_light": 0}
     if leds:
-        write(data + "/pi.json", dict({"leds": leds}, **({"count": int(count)} if leds == "string" else {})))
-    if new or leds and hats.chosen(data) != was:
-        cfg["leds"] = hats.chosen(data)[1]
+        cfg = hats.change(data, cfg, leds, int(count) if leds == "string" else None)
     if name:
         cfg["name"] = name[:24]
     if set_:

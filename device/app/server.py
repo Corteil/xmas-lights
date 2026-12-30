@@ -207,7 +207,7 @@ class Server(fleet.Fleet):
             if not r:
                 missed.append(b)
             elif "error" in r:
-                raise ValueError("update that board first" if r["error"] == "cannot do set" else r["error"])
+                raise ValueError("update that board first" if r["error"] in ("cannot do set", "cannot do lamps") else r["error"])
             elif what == "config" and self.is_server():
                 self.remember(b, r["report"]["name"])
         return missed

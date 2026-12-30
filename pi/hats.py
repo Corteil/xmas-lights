@@ -1,7 +1,8 @@
 """The LEDs a Raspberry Pi can have: any of Pimoroni's Unicorn HATs, a string, or none.
 
 <root>/pi.json says which: {"leds": "hat"}, with "count" too for a string.
-pi/install.sh writes it. A Pi without the file has the original 8x8 HAT.
+pi/install.sh writes it, and the web page can change it. A Pi without the file
+has the original 8x8 HAT.
 
 Each class takes the place of plasma.WS2812: `buffer` has 4 bytes for each LED,
 red, green, blue and a spare that is always 0. The app has already done
@@ -9,12 +10,14 @@ brightness and gamma. The panels are used as one string that goes back and
 forth, so patterns do not jump from edge to edge.
 """
 import fcntl
+import importlib.util
 import json
 import os
 import struct
 
 PIN = 18                # the string's data, and what the HAT and pHAT use
-STRING_MOST = 300
+STRING_MOST = 2000      # 60 ms to send, so 16 pictures a second at best
+PANEL_MA = 700          # to start with, for what the Pi itself powers
 
 
 class WS:
@@ -151,6 +154,55 @@ KINDS = {
     "string": (STRING_MOST, WS, 1, 20),
     "none": (1, Nothing, 0, 0),
 }
+
+
+fault = ""              # why the LEDs did not start
+
+
+def driver(kind):
+    """What makes the driver. If it will not start, the Pi carries on without
+    LEDs, so that the page is still there to choose others."""
+    def make(*a, **k):
+        global fault
+        try:
+            return KINDS[kind][1](*a, **k)
+        except Exception as e:
+            fault = str(e) or repr(e)
+            print("the LEDs did not start:", repr(e))
+            return Nothing()
+    return make
+
+
+def ready(model):
+    """The kinds this Pi is set up for. install.sh sees to the rest."""
+    out = ["none"]
+    if os.path.exists("/dev/spidev0.0"):
+        out[:0] = ["hd", "mini"] if os.path.exists("/dev/spidev0.1") else ["hd"]
+    if (importlib.util.find_spec("rpi_ws281x") and not os.path.exists("/sys/module/snd_bcm2835")
+            and not any(m in model for m in ("Raspberry Pi 5", "Pi 500", "Compute Module 5"))):
+        out[:0] = ["hat", "phat", "string"]
+    return out
+
+
+def change(root, cfg, kind, count=None):
+    """Have these LEDs from the next start. Returns the settings to go with them."""
+    if kind not in KINDS:
+        raise ValueError("no such kind of LEDs")
+    most = KINDS[kind][0]
+    if kind == "string":
+        if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= most:
+            raise ValueError("a string has 1 to %d LEDs" % most)
+        most = count
+    was = chosen(root)
+    with open(root + "/pi.json.new", "w") as f:
+        json.dump(dict({"leds": kind}, **({"count": count} if kind == "string" else {})), f)
+    os.replace(root + "/pi.json.new", root + "/pi.json")
+    cfg = dict(cfg)
+    if kind == "string" or (kind, most) != was or "leds" not in cfg:
+        cfg["leds"] = most
+    if was[0] == "string" and kind != "string":     # it had its own supply: a panel has the Pi's
+        cfg["limit_ma"] = min(cfg.get("limit_ma", PANEL_MA), PANEL_MA)
+    return cfg
 
 
 def chosen(root):

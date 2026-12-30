@@ -3,7 +3,7 @@ import json
 import os
 
 import patterns
-from leds import MOST
+from leds import MOST, MOST_MA
 
 DEFAULTS = {"on": True, "pattern": "warm_white", "brightness": 60, "speed": 50}
 ORDERS = ("RGB", "RBG", "GRB", "GBR", "BRG", "BGR")
@@ -247,7 +247,7 @@ def check_config(old, new):
     if "spacing_mm" in new:
         cfg["spacing_mm"] = _whole(new["spacing_mm"], 5, 1000, "the LED spacing (in mm)")
     if "limit_ma" in new:
-        cfg["limit_ma"] = _whole(new["limit_ma"], 300, 3000, "the max current (in mA)")
+        cfg["limit_ma"] = _whole(new["limit_ma"], 300, MOST_MA, "the max current (in mA)")
     if "status_light" in new:
         cfg["status_light"] = _whole(new["status_light"], 0, 100, "the status light")
     if "status_sleep" in new:

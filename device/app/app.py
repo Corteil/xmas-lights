@@ -42,7 +42,7 @@ if not board.small():
     import server
     loading()
 
-VERSION = "0.9.25"
+VERSION = "0.9.26"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000
@@ -78,6 +78,7 @@ class App:
         self._offset = 0            # from this board's time to the shared clock
         self._offset_goal = 0
         self.frames = 0
+        self.lamps = {}             # on a Raspberry Pi: which LEDs it has, and could have
         self.rest = 0               # after each frame, wait at least this many times what it took
         self.slowest = 0
         self._save_state = 0        # up_ms when a save is due, or 0
@@ -89,6 +90,7 @@ class App:
         self.fleet = (server.Server if self.full else fleet.Fleet)(self, sock, root)
         self.events = events.Events(self) if self.full else Nothing()
         self.why = ""               # for the last start: see board.read_why
+        self.change_lamps = None    # set on a Raspberry Pi, which can have several kinds of LEDs
         self.power_off = None       # set on a Raspberry Pi, which must be shut down before unplugging
         if self.full:
             self.auth = auth.Auth(self)
@@ -187,7 +189,7 @@ class App:
         return self.fleet.settings()["host"] if self.cfg["role"] == "server" else self.id
 
     def info(self):
-        return {
+        out = {
             "board": board.model(),
             "version": VERSION, "slot": self.updater.slot,
             "trial": self.updater.trial, "failed": self.updater.failed, "uptime": self.up_ms // 1000,
@@ -201,6 +203,8 @@ class App:
             "slowest_ms": self.slowest, "clock": self.clock(),
             "first_led": "%02x%02x%02x" % tuple(self.leds.buf[:3]),
         }
+        out.update(self.lamps)
+        return out
 
     def state_changed(self):
         self.draw = None

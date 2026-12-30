@@ -13,6 +13,7 @@ CHANNEL_MA = 20
 # The driver is always made for this many, so the count can be changed, or
 # searched for, without a restart. Sending 600 takes 18 ms, in the background.
 MOST = 600
+MOST_MA = 3000      # the highest max current that can be set
 FULL = 4096         # brightness level for full power
 
 

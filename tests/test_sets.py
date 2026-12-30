@@ -129,6 +129,23 @@ class Sets(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Porch decorations", [r["name"] for r in y.values()])
         self.assertIn("porch rainbow", [r["name"] for r in y.values()])
 
+    async def test_lamps(self):
+        """Choosing a Pi's LEDs from the page, by way of the server."""
+        a, b, c, d = await self.four()
+        for who, body, why in ((b.id, {"kind": "hd"}, "only a Raspberry Pi"), ("all", {"kind": "hd"}, "one board"),
+                               (b.id, {"kind": ["hd"]}, "which kind"), (b.id, [], "which kind")):
+            with self.assertRaisesRegex(ValueError, why):
+                await api.handle(a.app, "POST", "/api/boards/%s/lamps" % who, body)
+        got = []
+        b.app.change_lamps = got.append
+        r = await api.handle(a.app, "POST", "/api/boards/%s/lamps" % b.id, {"kind": "string", "count": 1000, "x": 1})
+        self.assertEqual((r, got), ((200, {"missed": []}), [{"kind": "string", "count": 1000}]))
+        # with all a Pi says about its LEDs, a report still fits in one message
+        b.app.lamps = {"kind": "string", "kinds": ["hat", "phat", "string", "hd", "mini", "none"], "most_ma": 100000,
+                       "fault": "x" * 100}
+        self.assertLess(len(json.dumps(b.app.report())), 1300)
+        await self.until(lambda: any(x["info"].get("most_ma") for x in a.app.fleet.overview()["boards"]))
+
     def test_names(self):
         self.assertEqual(state.set_name(" Front-2 "), "front-2")
 

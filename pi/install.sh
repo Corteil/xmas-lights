@@ -6,8 +6,8 @@
 # It asks what it needs to know. To answer beforehand, end with "sudo bash -s --" and any of:
 #   --leds KIND      hat   Unicorn HAT, 8x8         hd    Unicorn HAT HD or Ubercorn, 16x16
 #                    phat  Unicorn pHAT, 8x4        mini  Unicorn HAT Mini, 17x7
-#                    none  no LEDs                  string  WS2812 string, data on GPIO 18
-#   --count N        LEDs in a string (up to 300)
+#                    none  no LEDs                  string  other WS2812 LEDs, data on GPIO 18
+#   --count N        LEDs in a string (up to 2000)
 #   --name NAME      its name on the page and for Alexa
 #   --set NAME       its own set of lights, if there is more than one server here: a short
 #                    word, such as porch. Without this: the usual set
@@ -57,8 +57,8 @@ main() {
     case $model in *"Raspberry Pi"*) ;; *) stop "This is not a Raspberry Pi" ;; esac
     case $leds in ''|hat|phat|hd|mini|string|none) ;; *) stop "--leds is hat, phat, hd, mini, string or none" ;; esac
     if [ -n "$count" ]; then
-        case $count in *[!0-9]*|????*) stop "--count is a number up to 300" ;; esac
-        [ "$count" -ge 1 ] && [ "$count" -le 300 ] || stop "--count is a number up to 300"
+        case $count in *[!0-9]*|?????*) stop "--count is a number up to 2000" ;; esac
+        [ "$count" -ge 1 ] && [ "$count" -le 2000 ] || stop "--count is a number up to 2000"
     fi
     good_set || stop "--set is up to 16 small letters, numbers and dashes, and not lights"
     [ -z "$keyfile" ] || [ -r "$keyfile" ] || stop "Cannot read $keyfile"
@@ -66,8 +66,10 @@ main() {
     talk=''; if [ -z "$from" ] && { : >/dev/tty; } 2>/dev/null; then talk=yes; fi
 
     questions
-    case $leds in hat|phat|string)
-        case $model in *"Raspberry Pi 5"*|*"Pi 500"*|*"Compute Module 5"*)
+    ws=yes      # can it have WS2812 LEDs?
+    case $model in *"Raspberry Pi 5"*|*"Pi 500"*|*"Compute Module 5"*)
+        ws=''
+        case $leds in hat|phat|string)
             stop "The driver for those LEDs does not work on a Pi 5. The HAT HD, HAT Mini and no LEDs do" ;;
         esac ;;
     esac
@@ -98,7 +100,7 @@ questions() {
             echo "  2  Unicorn pHAT (8x4)"
             echo "  3  Unicorn HAT HD or Ubercorn (16x16)"
             echo "  4  Unicorn HAT Mini (17x7)"
-            echo "  5  A string of WS2812 LEDs, data on GPIO 18"
+            echo "  5  Other WS2812 LEDs, a string or a panel, data on GPIO 18"
             echo "  6  None: just the web page and server"
         } >/dev/tty
         while [ -z "$leds" ]; do
@@ -109,9 +111,9 @@ questions() {
     if [ "$leds" = string ] && [ -z "$count" ]; then
         [ -n "$talk" ] || stop "Say how many LEDs the string has: --count 50"
         while :; do
-            ask "How many LEDs are on the string, 1 to 300?" ""
-            case $answer in ''|*[!0-9]*|????*) continue ;; esac
-            if [ "$answer" -ge 1 ] && [ "$answer" -le 300 ]; then count=$answer; break; fi
+            ask "How many LEDs are on the string, 1 to 2000?" ""
+            case $answer in ''|*[!0-9]*|?????*) continue ;; esac
+            if [ "$answer" -ge 1 ] && [ "$answer" -le 2000 ]; then count=$answer; break; fi
         done
     fi
     if [ ! -e $data/config.json ] && [ -n "$talk" ]; then
@@ -156,7 +158,7 @@ questions() {
 packages() {
     need=''
     list="avahi-daemon avahi-utils openssl ca-certificates python3-venv iw"
-    case $kind in hat|phat|string) list="$list python3-dev gcc libc6-dev" ;; esac
+    [ -z "$ws" ] || list="$list python3-dev gcc libc6-dev"
     for p in $list; do
         dpkg -s $p 2>/dev/null | grep -q "^Status: install ok installed" || need="$need $p"; done
     [ -n "$need" ] || return 0
@@ -177,15 +179,18 @@ files() {       # $src: app/ as it will run, and the few files that go outside i
     python3 -B "$new/repo/tools/pack_pi.py" "$src/app"
 }
 
-environment() {     # Python for it, with the driver if the LEDs need one
-    case $kind in
-        hat|phat|string)
-            if ! $here/env/bin/python -c "import rpi_ws281x" 2>/dev/null; then
-                say "building the LED driver: a few minutes on a Pi Zero"
-                rm -rf $here/env; mkdir -p $here; python3 -m venv $here/env
-                $here/env/bin/pip -q install --disable-pip-version-check "$src"/vendor/*.tar.gz; fi ;;
-        *)  [ -x $here/env/bin/python ] || { mkdir -p $here; python3 -m venv --without-pip $here/env; } ;;
-    esac
+environment() {     # Python for it. All the drivers go in, so that the page can change the LEDs
+    if [ -z "$ws" ]; then
+        [ -x $here/env/bin/python ] || { mkdir -p $here; python3 -m venv --without-pip $here/env; }
+        return 0
+    fi
+    $here/env/bin/python -c "import rpi_ws281x" 2>/dev/null && return 0
+    say "building the LED driver: a few minutes on a Pi Zero"
+    # A new folder each time, so that the lights already running keep theirs if this fails
+    rm -rf $here/env.new; mkdir -p $here; python3 -m venv $here/env.new
+    $here/env.new/bin/python -m pip -q install --disable-pip-version-check "$src"/vendor/*.tar.gz ||
+        { rm -rf $here/env.new; stop "Could not build it. The lights have not been changed. It is safe to run this again"; }
+    rm -rf $here/env; mv $here/env.new $here/env
 }
 
 put() {
@@ -212,16 +217,12 @@ start() {
     boot=/boot/firmware/config.txt; [ -e $boot ] || boot=/boot/config.txt
     again=''
     keep() { [ -e $boot.before-lights ] || cp $boot $boot.before-lights; }
-    case $kind in
-        hat|phat|string)        # the headphone socket uses the same hardware
-            if grep -q "^dtparam=audio=on" $boot; then
-                keep; sed -i 's/^dtparam=audio=on/dtparam=audio=off/' $boot; fi
-            if lsmod | grep -q "^snd_bcm2835"; then again=yes; fi ;;
-        hd|mini)
-            if ! grep -q "^dtparam=spi=on" $boot; then
-                keep; printf '\n[all]\ndtparam=spi=on\n' >> $boot; fi
-            [ -e /dev/spidev0.0 ] || again=yes ;;
-    esac
+    if [ -n "$ws" ] && grep -q "^dtparam=audio=on" $boot; then      # headphones use the same hardware as WS2812 LEDs
+        keep; sed -i 's/^dtparam=audio=on/dtparam=audio=off/' $boot; fi
+    if [ -n "$ws" ] && lsmod | grep -q "^snd_bcm2835"; then again=yes; fi
+    if ! grep -q "^dtparam=spi=on" $boot; then                      # for the HAT HD and Mini
+        keep; printf '\n[all]\ndtparam=spi=on\n' >> $boot; fi
+    [ -e /dev/spidev0.0 ] || again=yes
     if [ -n "$again" ]; then
         say "restarting the Pi, so that the LEDs work"
         (sleep 2; reboot) >/dev/null 2>&1 &

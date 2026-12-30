@@ -109,7 +109,8 @@ class Settings(unittest.TestCase):
                            ('{"leds": "phat"}', ("phat", 32)), ('{"leds": "hd"}', ("hd", 256)),
                            ('{"leds": "mini"}', ("mini", 119)), ('{"leds": "none"}', ("none", 1)),
                            ('{"leds": "string", "count": 50}', ("string", 50)),
-                           ('{"leds": "string", "count": 999}', ("string", 300))):
+                           ('{"leds": "string", "count": 1500}', ("string", 1500)),
+                           ('{"leds": "string", "count": 9999}', ("string", 2000))):
             with open(self.at + "/pi.json", "w") as f:
                 f.write(text)
             self.assertEqual(hats.chosen(self.at), want)
@@ -128,6 +129,43 @@ class Settings(unittest.TestCase):
         settle.settle(self.at, hats, leds="string", count="50", key="other")
         self.assertEqual((self.read("config.json")["leds"], self.read("pi.json")), (50, {"leds": "string", "count": 50}))
         self.assertEqual(self.read("secrets.json")["UPDATE_KEY"], "other")
+
+    def test_change(self):
+        cfg = {"leds": 64, "limit_ma": 700, "name": "Pi"}
+        with self.assertRaises(ValueError):
+            hats.change(self.at, cfg, "lava")
+        for n in (None, 0, 2001, True, "50"):
+            with self.assertRaises(ValueError):
+                hats.change(self.at, cfg, "string", n)
+        self.assertFalse(os.path.exists(self.at + "/pi.json"))
+        cfg = hats.change(self.at, cfg, "string", 1000)
+        self.assertEqual((cfg["leds"], hats.chosen(self.at)), (1000, ("string", 1000)))
+        cfg = hats.change(self.at, dict(cfg, leds=40, limit_ma=20000), "string", 1000)
+        self.assertEqual((cfg["leds"], cfg["limit_ma"]), (1000, 20000))
+        cfg = hats.change(self.at, cfg, "hd")           # the Pi's own supply again
+        self.assertEqual((cfg["leds"], cfg["limit_ma"], cfg["name"]), (256, 700, "Pi"))
+        self.assertEqual(hats.change(self.at, dict(cfg, leds=100), "hd")["leds"], 100)
+
+    def test_no_driver(self):
+        self.addCleanup(setattr, hats, "fault", "")
+        self.assertIsInstance(hats.driver("none")(1), hats.Nothing)
+        self.assertEqual(hats.fault, "")
+        if not os.path.exists("/dev/spidev0.0"):
+            hats.driver("hd")(256, buffer=wire(256)).update()       # dark, but it goes on
+            self.assertIn("SPI is off", hats.fault)
+
+    def test_ready(self):
+        real, spec = os.path.exists, hats.importlib.util.find_spec
+        self.addCleanup(lambda: (setattr(os.path, "exists", real), setattr(hats.importlib.util, "find_spec", spec)))
+        there = {"/dev/spidev0.0", "/dev/spidev0.1"}
+        os.path.exists = lambda p: p in there
+        hats.importlib.util.find_spec = lambda n: True
+        self.assertEqual(set(hats.ready("Raspberry Pi Zero W Rev 1.1")), set(hats.KINDS))
+        self.assertEqual(hats.ready("Raspberry Pi 5 Model B"), ["hd", "mini", "none"])
+        there.add("/sys/module/snd_bcm2835")            # the headphone socket is still on
+        self.assertEqual(hats.ready("Raspberry Pi 4"), ["hd", "mini", "none"])
+        there.clear()
+        self.assertEqual(hats.ready("Raspberry Pi 4"), ["hat", "phat", "string", "none"])
 
     def test_set(self):
         settle.settle(self.at, hats, leds="none", role="server", set_="porch")
@@ -151,6 +189,7 @@ class Settings(unittest.TestCase):
     def test_power(self):
         """All white at 100% stays within the limit, for every kind of LEDs."""
         for kind in hats.KINDS:
+            limit = 8000 if kind == "string" else 700       # 2000 LEDs take 2 A only to be dark
             r = subprocess.run([sys.executable, "-B", "-c", """
 import sys
 sys.path[:0] = [%r, %r]
@@ -162,16 +201,16 @@ class Fake:
     def update(self): pass
 host.prepare(Fake, root)
 import leds, fx
-L = leds.Leds(leds.MOST, limit_ma=700)
+L = leds.Leds(leds.MOST, limit_ma=%d)
 fx.fill(L.buf, L.n, 255, 255, 255)
 L.show(100)
 print(leds.MOST, L.ma, L.wire[0])
-""" % (ROOT + "/pi", ROOT + "/device/app", self.at, kind)], capture_output=True, text=True)
+""" % (ROOT + "/pi", ROOT + "/device/app", self.at, kind, limit)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             most, ma, first = map(int, r.stdout.split())
             self.assertEqual(most, hats.KINDS[kind][0])
-            self.assertLessEqual(ma, 700)
-            self.assertGreater(first, 2, kind)      # 300 on 700 mA are dim
+            self.assertLessEqual(ma, limit)
+            self.assertGreater(first, 2, kind)
 
 
 class Installer(unittest.TestCase):

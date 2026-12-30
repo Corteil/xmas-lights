@@ -93,6 +93,36 @@ class Pi(unittest.TestCase):
         with open(self.root + "/leds", "rb") as f:
             return f.read()
 
+    def test_choose_the_leds(self):
+        b = get("/api/boards")["boards"][0]
+        self.assertEqual((b["info"]["kind"], b["info"]["kinds"][-1], b["info"]["most_ma"]), ("hat", "none", 3000))
+        for bad in ({"kind": "lava"}, {}, {"kind": "string"}, {"kind": ["hat"]}):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.lamps(b["id"], bad)
+            self.assertEqual(e.exception.code, 400)
+        self.lamps(b["id"], {"kind": "none"})
+        self.assertEqual(self.p.wait(10), 0)            # systemd starts it again
+        self.go()
+        i = get("/api/boards")["boards"][0]
+        self.assertEqual((i["info"]["kind"], i["leds"], i["name"]), ("none", 1, "Unicorn"))
+        # a long string, with its own supply
+        self.p.terminate()
+        self.p.wait(10)
+        self.write("pi.json", {"leds": "string", "count": 1000})
+        self.go()
+        r = push.call(AT, "/api/boards/%s/config" % b["id"], {"leds": 1000, "limit_ma": 20000})
+        self.assertEqual(r["missed"], [])
+        push.call(AT, "/api/boards/all/state", {"colour": "#ff0000", "brightness": 100})
+        time.sleep(1.5)
+        wire = self.leds()
+        self.assertEqual((len(wire), wire[3996] > 10), (4000, True))
+
+    def lamps(self, who, body):
+        r = urllib.request.Request("http://%s/api/boards/%s/lamps" % (AT, who), json.dumps(body).encode(),
+                                   {"Content-Type": "application/json"})
+        with urllib.request.urlopen(r, timeout=5) as r:
+            return json.loads(r.read())
+
     def test_page_lights_and_stopping(self):
         with urllib.request.urlopen("http://%s/" % AT, timeout=5) as r:
             self.assertEqual(r.headers["Content-Encoding"], "gzip")
