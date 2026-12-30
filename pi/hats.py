@@ -14,17 +14,22 @@ import importlib.util
 import json
 import os
 import struct
+import types
 
 PIN = 18                # the string's data, and what the HAT and pHAT use
 STRING_MOST = 2000      # 60 ms to send, so 16 pictures a second at best
+PIO = "/dev/pio0"       # a Pi 5 has this, and needs another driver for the same LEDs
 PANEL_MA = 700          # to start with, for what the Pi itself powers
 
 
 class WS:
-    """The Unicorn HAT and pHAT, and strings: WS2812 on GPIO 18. Not on a Pi 5."""
+    """The Unicorn HAT and pHAT, and strings: WS2812 on GPIO 18. Up to a Pi 4."""
 
     def __init__(self, count, *a, buffer=None, **k):
-        from rpi_ws281x import PixelStrip
+        try:
+            from rpi_ws281x import PixelStrip
+        except ImportError:
+            raise RuntimeError("the driver is missing: update the Pi, then run the installer again") from None
         self.wire, self.count = buffer, count
         # 800 kHz, DMA 10
         self.strip = PixelStrip(count, PIN, 800000, 10, False, 255, 0)
@@ -36,6 +41,24 @@ class WS:
             o = i * 4
             put(i, w[o] << 16 | w[o + 1] << 8 | w[o + 2])
         self.strip.show()
+
+
+class WS5:
+    """The same LEDs on a Pi 5, by Adafruit's driver for its PIO chip."""
+
+    def __init__(self, count, *a, buffer=None, **k):
+        from adafruit_raspberry_pi5_neopixel_write import neopixel_write
+        self.wire, self.out, self.write = buffer, bytearray(count * 3), neopixel_write
+        self.pin = types.SimpleNamespace(id=PIN)        # all it asks of a pin
+
+    def update(self):
+        out, end = self.out, len(self.out) // 3 * 4
+        out[0::3], out[1::3], out[2::3] = self.wire[1:end:4], self.wire[0:end:4], self.wire[2:end:4]
+        self.write(self.pin, out)
+
+
+def ws(*a, **k):
+    return (WS5 if os.path.exists(PIO) else WS)(*a, **k)
 
 
 class Spi:
@@ -147,11 +170,11 @@ class Nothing:
 # at full. WS2812 as on the boards. The HD can take 1.2 A in all, from its
 # circuit diagram. The Mini's is a safe guess: 45 mA a column, lit 1/8 of the time.
 KINDS = {
-    "hat": (64, WS, 1, 20),
-    "phat": (32, WS, 1, 20),
+    "hat": (64, ws, 1, 20),
+    "phat": (32, ws, 1, 20),
     "hd": (256, HD, 0, 2),
     "mini": (119, Mini, 0, 6),
-    "string": (STRING_MOST, WS, 1, 20),
+    "string": (STRING_MOST, ws, 1, 20),
     "none": (1, Nothing, 0, 0),
 }
 
@@ -199,8 +222,11 @@ def ready(model, using=None):
     out = ["none"]
     if os.path.exists("/dev/spidev0.0"):
         out[:0] = ["hd", "mini"] if os.path.exists("/dev/spidev0.1") else ["hd"]
-    if using in pin or (importlib.util.find_spec("rpi_ws281x") and not os.path.exists("/sys/module/snd_bcm2835")
-            and not any(m in model for m in ("Raspberry Pi 5", "Pi 500", "Compute Module 5"))):
+    if any(m in model for m in ("Raspberry Pi 5", "Pi 500", "Compute Module 5")):
+        can = importlib.util.find_spec("adafruit_raspberry_pi5_neopixel_write") and os.path.exists(PIO)
+    else:
+        can = importlib.util.find_spec("rpi_ws281x") and not os.path.exists("/sys/module/snd_bcm2835")
+    if can or using in pin:
         out[:0] = pin
     return out
 

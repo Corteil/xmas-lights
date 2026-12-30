@@ -66,11 +66,11 @@ main() {
     talk=''; if [ -z "$from" ] && { : >/dev/tty; } 2>/dev/null; then talk=yes; fi
 
     questions
-    ws=yes      # can it have WS2812 LEDs?
+    five=''      # a Pi 5 has another driver for WS2812 LEDs
     case $model in *"Raspberry Pi 5"*|*"Pi 500"*|*"Compute Module 5"*)
-        ws=''
+        five=yes
         case $leds in hat|phat|string)
-            stop "The driver for those LEDs does not work on a Pi 5. The HAT HD, HAT Mini and no LEDs do" ;;
+            [ -e /dev/pio0 ] || stop "Those LEDs need newer software on a Pi 5. Run: sudo apt update && sudo apt full-upgrade, restart it, then this again" ;;
         esac ;;
     esac
 
@@ -158,7 +158,7 @@ questions() {
 packages() {
     need=''
     list="avahi-daemon avahi-utils openssl ca-certificates python3-venv iw"
-    [ -z "$ws" ] || list="$list python3-dev gcc libc6-dev"
+    [ -n "$five" ] || list="$list python3-dev gcc libc6-dev"
     for p in $list; do
         dpkg -s $p 2>/dev/null | grep -q "^Status: install ok installed" || need="$need $p"; done
     [ -n "$need" ] || return 0
@@ -180,16 +180,24 @@ files() {       # $src: app/ as it will run, and the few files that go outside i
 }
 
 environment() {     # Python for it. All the drivers go in, so that the page can change the LEDs
-    if [ -z "$ws" ]; then
-        [ -x $here/env/bin/python ] || { mkdir -p $here; python3 -m venv --without-pip $here/env; }
-        return 0
+    if [ -n "$five" ]; then
+        driver=adafruit_raspberry_pi5_neopixel_write
+        set -- --only-binary :all: --no-deps --require-hashes -r "$src/vendor/pi5.txt"
+    else
+        driver=rpi_ws281x
+        set -- "$src"/vendor/*.tar.gz
     fi
-    $here/env/bin/python -c "import rpi_ws281x" 2>/dev/null && return 0
-    say "building the LED driver: a few minutes on a Pi Zero"
+    $here/env/bin/python -c "import $driver" 2>/dev/null && return 0
+    if [ -n "$five" ]; then say "fetching the LED driver"; else say "building the LED driver: a few minutes on a Pi Zero"; fi
     # A new folder each time, so that the lights already running keep theirs if this fails
     rm -rf $here/env.new; mkdir -p $here; python3 -m venv $here/env.new
-    $here/env.new/bin/python -m pip -q install --disable-pip-version-check "$src"/vendor/*.tar.gz ||
-        { rm -rf $here/env.new; stop "Could not build it. The lights have not been changed. It is safe to run this again"; }
+    $here/env.new/bin/python -m pip -q install --disable-pip-version-check "$@" || {
+        case $five$kind in
+            yeshd|yesmini|yesnone) say "it could not be fetched, but these lights do not need it"
+                [ ! -x $here/env/bin/python ] || { rm -rf $here/env.new; return 0; } ;;
+            *)  rm -rf $here/env.new
+                stop "Could not install it. The lights have not been changed. It is safe to run this again" ;;
+        esac; }
     rm -rf $here/env; mv $here/env.new $here/env
 }
 
@@ -217,9 +225,9 @@ start() {
     boot=/boot/firmware/config.txt; [ -e $boot ] || boot=/boot/config.txt
     again=''
     keep() { [ -e $boot.before-lights ] || cp $boot $boot.before-lights; }
-    if [ -n "$ws" ] && grep -q "^dtparam=audio=on" $boot; then      # headphones use the same hardware as WS2812 LEDs
+    if [ -z "$five" ] && grep -q "^dtparam=audio=on" $boot; then      # headphones use the same hardware as WS2812 LEDs
         keep; sed -i 's/^dtparam=audio=on/dtparam=audio=off/' $boot; fi
-    if [ -n "$ws" ] && lsmod | grep -q "^snd_bcm2835"; then again=yes; fi
+    if [ -z "$five" ] && lsmod | grep -q "^snd_bcm2835"; then again=yes; fi
     if ! grep -q "^dtparam=spi=on" $boot; then                      # for the HAT HD and Mini
         keep; printf '\n[all]\ndtparam=spi=on\n' >> $boot; fi
     [ -e /dev/spidev0.0 ] || again=yes

@@ -88,6 +88,20 @@ class Panels(unittest.TestCase):
                 sys.modules["rpi_ws281x"] = old
         self.assertEqual(done, [(2, 18), (0, 0x010203), (1, 0x040506), "show"])
 
+    def test_ws_on_a_pi_5(self):
+        sent, name = [], "adafruit_raspberry_pi5_neopixel_write"
+        sys.modules[name] = types.SimpleNamespace(neopixel_write=lambda pin, d: sent.append((pin.id, bytes(d))))
+        self.addCleanup(sys.modules.pop, name)
+        self.addCleanup(setattr, hats, "PIO", hats.PIO)
+        hats.PIO = "/dev/null"                          # a Pi 5 has the chip
+        w = bytearray((1, 2, 3, 0, 4, 5, 6, 0))
+        strip = hats.KINDS["string"][1](2, buffer=w)
+        self.assertIsInstance(strip, hats.WS5)
+        strip.update()
+        w[4] = 9
+        strip.update()
+        self.assertEqual(sent, [(18, bytes((2, 1, 3, 5, 4, 6))), (18, bytes((2, 1, 3, 5, 9, 6)))])  # green goes first
+
     def test_spi_off(self):
         with self.assertRaisesRegex(RuntimeError, "SPI is off"):
             hats.Spi("/dev/no-such-spi", 1)
@@ -161,7 +175,10 @@ class Settings(unittest.TestCase):
         os.path.exists = lambda p: p in there
         hats.importlib.util.find_spec = lambda n: True
         self.assertEqual(set(hats.ready("Raspberry Pi Zero W Rev 1.1")), set(hats.KINDS))
-        self.assertEqual(hats.ready("Raspberry Pi 5 Model B"), ["hd", "mini", "none"])
+        self.assertEqual(hats.ready("Raspberry Pi 5 Model B"), ["hd", "mini", "none"])      # old software
+        there.add("/dev/pio0")
+        self.assertEqual(set(hats.ready("Raspberry Pi Compute Module 5 Lite")), set(hats.KINDS))
+        there.remove("/dev/pio0")
         there.add("/sys/module/snd_bcm2835")            # the headphone socket is still on
         self.assertEqual(hats.ready("Raspberry Pi 4"), ["hd", "mini", "none"])
         self.assertEqual(hats.ready("Raspberry Pi Zero W", "hd"), ["hd", "mini", "none"])

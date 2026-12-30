@@ -186,11 +186,11 @@ set up the boards, which has the key:
 
 | `--leds` | What | Which Pi |
 |---|---|---|
-| `hat` | Unicorn HAT, 8x8 | up to a Pi 4 |
-| `phat` | Unicorn pHAT, 8x4 | up to a Pi 4 |
+| `hat` | Unicorn HAT, 8x8 | any |
+| `phat` | Unicorn pHAT, 8x4 | any |
 | `hd` | Unicorn HAT HD or Ubercorn, 16x16 | any |
 | `mini` | Unicorn HAT Mini, 17x7 | any |
-| `string` | other WS2812 string or panel, up to 2000 (`--count 50`), data on GPIO 18 | up to a Pi 4 |
+| `string` | other WS2812 string or panel, up to 2000 (`--count 50`), data on GPIO 18 | any |
 | `none` | no LEDs: the server and web page only | any |
 
 A string needs its own 5 V supply, with its ground joined to the Pi's. Set
@@ -199,6 +199,9 @@ string, and starts at 0.7 A, which is too little to light more than about 400
 LEDs. Long strings move less smoothly, as 1000 LEDs take 30 ms to send, and more
 so on a Pi Zero. The headphone socket is turned off, as it uses the same hardware
 as some of the LEDs.
+
+On a Pi 5 the HAT, pHAT and strings use Adafruit's NeoPixel driver for its PIO
+chip. The installer fetches it from PyPI, and it needs up to date Raspberry Pi OS.
 
 ### Panels
 

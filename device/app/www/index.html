@@ -412,7 +412,7 @@ function noteLamps(b){
   if(i.fault)say.push('These LEDs did not start: '+i.fault+'.');
   if(own){say.push('Data goes to GPIO 18. The LEDs need their own 5 V supply, with its ground joined to the Pi’s. Set Max current below to suit it.');
     if(b.limit_ma<least*1000)say.push(n+' LEDs stay dark with less than about '+least+' A, and Max current is '+b.limit_ma/1000+' A now.')}
-  if(Object.keys(LAMPS).some(k=>!i.kinds.includes(k)))say.push('For those marked “not set up”, run the installer on the Pi again. A Pi 5 can only have the HD, the Mini or none.');
+  if(Object.keys(LAMPS).some(k=>!i.kinds.includes(k)))say.push('For those marked “not set up”, run the installer on the Pi again.');
   $('lnote').textContent=say.join(' ');$('lnote').hidden=!say.length;
 }
 async function useLamps(){
