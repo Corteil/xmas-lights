@@ -122,6 +122,7 @@ p.bad{color:var(--bad)!important}
 <div id="off" class="note" role="status" hidden>Cannot reach the lights. Trying again…</div>
 <div id="alone" class="note" hidden>No server found, so only this board can be controlled.<button id="takeover">Make this board the server</button></div>
 <div id="note" class="note" role="status" hidden></div>
+<div id="newer" class="note" role="status" hidden>The lights have been updated, so this page is out of date.<button id="reload">Reload</button></div>
 <form id="login" class="card" hidden><h2>Password</h2><label for="word">The lights have a password.</label><input type="password" id="word" autocomplete="current-password" maxlength="64"><button class="go">Log in</button><p id="lmsg" role="status" style="margin:8px 0 0"></p></form>
 <div id="app" hidden>
 <aside id="side" aria-label="Which lights"></aside>
@@ -191,18 +192,6 @@ p.bad{color:var(--bad)!important}
 <p id="lnote"></p>
 <button id="lgo">Use these</button>
 <p id="lsay" role="status" style="margin:10px 0 0"></p></div>
-<div class="card"><h2>This board</h2><div class="f">
-<label for="name">Name</label><input type="text" id="name" maxlength="24" autocomplete="off">
-<label for="leds" id="ledsl">Number of LEDs</label><input type="number" id="leds" min="1" max="600">
-<label for="string">String type</label><select id="string"><option value="dots">Dots<option value="stars">Stars<option value="strip">Strip<option value="other">Other</select>
-<label for="spacing_mm">LED spacing (mm)</label><input type="number" id="spacing_mm" min="5" max="1000">
-<label for="order">Colour order</label><select id="order"><option>RGB<option>RBG<option>GRB<option>GBR<option>BRG<option>BGR</select>
-<label for="amps">Max current (A)</label><input type="number" id="amps" min="0.3" max="3" step="0.1">
-<label for="status_light">Status light (%)</label><input type="number" id="status_light" min="0" max="100">
-<label for="status_sleep">Status light off once connected</label><input type="checkbox" id="status_sleep">
-</div>
-<button id="save">Save settings</button>
-<p id="msg" role="status"></p></div>
 <div class="card" id="panel" hidden><h2>Panel layout</h2>
 <label class="ck"><input type="checkbox" id="mon"> The LEDs are a panel, in rows and columns</label>
 <div id="mbox"><div class="f" style="margin-top:12px">
@@ -219,6 +208,18 @@ p.bad{color:var(--bad)!important}
 </div></div>
 <div class="row"><button id="mgo">Save</button><button id="mshow">Show the layout</button><button id="mstop">Stop</button></div>
 <p id="msay" role="status" style="margin:10px 0 0"></p></div>
+<div class="card"><h2>This board</h2><div class="f">
+<label for="name">Name</label><input type="text" id="name" maxlength="24" autocomplete="off">
+<label for="leds" id="ledsl">Number of LEDs</label><input type="number" id="leds" min="1" max="600">
+<label for="string">String type</label><select id="string"><option value="dots">Dots<option value="stars">Stars<option value="strip">Strip<option value="other">Other</select>
+<label for="spacing_mm">LED spacing (mm)</label><input type="number" id="spacing_mm" min="5" max="1000">
+<label for="order">Colour order</label><select id="order"><option>RGB<option>RBG<option>GRB<option>GBR<option>BRG<option>BGR</select>
+<label for="amps">Max current (A)</label><input type="number" id="amps" min="0.3" max="3" step="0.1">
+<label for="status_light">Status light (%)</label><input type="number" id="status_light" min="0" max="100">
+<label for="status_sleep">Status light off once connected</label><input type="checkbox" id="status_sleep">
+</div>
+<button id="save">Save settings</button>
+<p id="msg" role="status"></p></div>
 <div class="card"><div id="test"><h2>Test the colours</h2>
 <p>The whole string lights in the colour you press. If you see a different colour, press Set colours.</p>
 <div id="trow" class="row"><button data-c="0">Red</button><button data-c="1">Green</button><button data-c="2">Blue</button><button id="tstop">Stop</button><button id="tset">Set colours</button></div>
@@ -547,10 +548,12 @@ function show(fresh){
   draw();
 }
 let last=0,moving=false;
+let madeBy='';      // the version that sent this page: after an update the page is an old one
 async function refresh(fresh){
   const n=++last,r=await call('/api/boards');
   if(n!==last)return;
   boards=r.boards;groups=r.groups;me=r.me;isServer=r.server;
+  const now=mine();madeBy=madeBy||now;$('newer').hidden=!now||now===madeBy;
   if(tab!=='groups'&&JSON.stringify(edit)===asSaved)drawGroups();
   show(fresh);
 }
@@ -839,6 +842,7 @@ $('fit').onclick=()=>{const p=pat();send({size:Math.max(p.size[1],Math.min(p.siz
 for(const b of $('levels').children)b.onclick=()=>send({brightness:+b.dataset.v});
 $('defaults').onclick=()=>send({colours:null,...(pat().pick?{pick:0}:{}),...(pat().flash?{second:null}:{})});
 $('next').onclick=nextColour;
+$('reload').onclick=()=>location.reload();
 $('mon').onchange=$('mfill').onchange=()=>drawPanel(chosen()[0]);$('mgo').onclick=savePanel;$('mshow').onclick=showPanel;$('mstop').onclick=()=>{test(null);tell('msay','')};
 $('lgo').onclick=useLamps;$('lkind').onchange=$('lcount').oninput=()=>noteLamps(chosen()[0]);
 $('flash').onchange=()=>send({flash:$('flash').checked});
