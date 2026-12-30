@@ -299,7 +299,7 @@ def lamps(app, root):
     import board
     import hats
     import leds
-    app.lamps = {"kind": kind, "kinds": hats.ready(model()), "most_ma": leds.MOST_MA}
+    app.lamps = {"kind": kind, "kinds": hats.ready(model(), None if hats.fault else kind), "most_ma": leds.MOST_MA}
     if hats.fault:
         app.lamps["fault"] = hats.fault[:100]
 

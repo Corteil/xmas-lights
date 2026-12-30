@@ -191,14 +191,17 @@ def driver(kind):
     return make
 
 
-def ready(model):
-    """The kinds this Pi is set up for. install.sh sees to the rest."""
+def ready(model, using=None):
+    """The kinds this Pi is set up for. install.sh sees to the rest.
+    using is the kind it has now, if that started: the headphones' driver can be
+    there and do no harm, as on a Zero W."""
+    pin = ("hat", "phat", "string")
     out = ["none"]
     if os.path.exists("/dev/spidev0.0"):
         out[:0] = ["hd", "mini"] if os.path.exists("/dev/spidev0.1") else ["hd"]
-    if (importlib.util.find_spec("rpi_ws281x") and not os.path.exists("/sys/module/snd_bcm2835")
+    if using in pin or (importlib.util.find_spec("rpi_ws281x") and not os.path.exists("/sys/module/snd_bcm2835")
             and not any(m in model for m in ("Raspberry Pi 5", "Pi 500", "Compute Module 5"))):
-        out[:0] = ["hat", "phat", "string"]
+        out[:0] = pin
     return out
 
 

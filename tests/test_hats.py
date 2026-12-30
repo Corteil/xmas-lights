@@ -164,6 +164,8 @@ class Settings(unittest.TestCase):
         self.assertEqual(hats.ready("Raspberry Pi 5 Model B"), ["hd", "mini", "none"])
         there.add("/sys/module/snd_bcm2835")            # the headphone socket is still on
         self.assertEqual(hats.ready("Raspberry Pi 4"), ["hd", "mini", "none"])
+        self.assertEqual(hats.ready("Raspberry Pi Zero W", "hd"), ["hd", "mini", "none"])
+        self.assertEqual(hats.ready("Raspberry Pi Zero W", "phat"), ["hat", "phat", "string", "hd", "mini", "none"])
         there.clear()
         self.assertEqual(hats.ready("Raspberry Pi 4"), ["hat", "phat", "string", "none"])
 
