@@ -1,0 +1,9 @@
+# WS2812 LEDs on a Pi 5, by its PIO chip: Adafruit's driver, from PyPI. It is GPL v2, so no copy is kept here.
+# install.sh takes only these files. The other Pis have rpi_ws281x, in this folder.
+Adafruit-Blinka-Raspberry-Pi5-Neopixel==1.0.0rc2 \
+    --hash=sha256:0b6ddcfcda2f64231913328b17190e4ed65b65ad459c9a6e9a698e77761663c2 \
+    --hash=sha256:9f9fad9aa23c90e73779f857dd9f6c1a920f7f32865ee269394b8fc2ef8ffd0c \
+    --hash=sha256:734b10ea60940caa40398f80699261a4b5606e1829595d99a2dcff7c2b739e60 \
+    --hash=sha256:cea6ae40ba8b250a80c48065d440b93916282858748ddd9b00a77f5de250b2ed \
+    --hash=sha256:eacec8eb4ce6cd3f10073668dca8549b93bf0b57831cc0e350d2e9de594c7967 \
+    --hash=sha256:cb10e650a4bf8cc5e2a154d0c1fc23a92ce2a6e308c6c3187ec98cb7e48e529c

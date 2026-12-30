@@ -2,6 +2,7 @@
 import fx
 
 NAME = "Comet"
+LINE = True
 COLOURS = ((255, 255, 255), (60, 120, 255))
 SPACING = 5000      # mm
 TAIL = 1800

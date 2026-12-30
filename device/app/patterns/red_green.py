@@ -2,6 +2,7 @@
 import fx
 
 NAME = "Red and green"
+LINE = ("chase",)
 COLOURS = ((0, 255, 0), (255, 0, 0))
 PERIOD = 1000
 CHOICES = (("swap", "Swap"), ("chase", "Chase"))

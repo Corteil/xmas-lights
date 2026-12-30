@@ -1,27 +1,35 @@
 """The LEDs a Raspberry Pi can have: any of Pimoroni's Unicorn HATs, a string, or none.
 
 <root>/pi.json says which: {"leds": "hat"}, with "count" too for a string.
-pi/install.sh writes it. A Pi without the file has the original 8x8 HAT.
+pi/install.sh writes it, and the web page can change it. A Pi without the file
+has the original 8x8 HAT.
 
 Each class takes the place of plasma.WS2812: `buffer` has 4 bytes for each LED,
 red, green, blue and a spare that is always 0. The app has already done
-brightness and gamma. The panels are used as one string that goes back and
-forth, so patterns do not jump from edge to edge.
+brightness and gamma. The HD and Mini are used as one string that goes back
+and forth.
 """
 import fcntl
+import importlib.util
 import json
 import os
 import struct
+import types
 
 PIN = 18                # the string's data, and what the HAT and pHAT use
-STRING_MOST = 300
+STRING_MOST = 2000      # 60 ms to send, so 16 pictures a second at best
+PIO = "/dev/pio0"       # a Pi 5 has this, and needs another driver for the same LEDs
+PANEL_MA = 700          # to start with, for what the Pi itself powers
 
 
 class WS:
-    """The Unicorn HAT and pHAT, and strings: WS2812 on GPIO 18. Not on a Pi 5."""
+    """The Unicorn HAT and pHAT, and strings: WS2812 on GPIO 18. Up to a Pi 4."""
 
     def __init__(self, count, *a, buffer=None, **k):
-        from rpi_ws281x import PixelStrip
+        try:
+            from rpi_ws281x import PixelStrip
+        except ImportError:
+            raise RuntimeError("the driver is missing: update the Pi, then run the installer again") from None
         self.wire, self.count = buffer, count
         # 800 kHz, DMA 10
         self.strip = PixelStrip(count, PIN, 800000, 10, False, 255, 0)
@@ -33,6 +41,24 @@ class WS:
             o = i * 4
             put(i, w[o] << 16 | w[o + 1] << 8 | w[o + 2])
         self.strip.show()
+
+
+class WS5:
+    """The same LEDs on a Pi 5, by Adafruit's driver for its PIO chip."""
+
+    def __init__(self, count, *a, buffer=None, **k):
+        from adafruit_raspberry_pi5_neopixel_write import neopixel_write
+        self.wire, self.out, self.write = buffer, bytearray(count * 3), neopixel_write
+        self.pin = types.SimpleNamespace(id=PIN)        # all it asks of a pin
+
+    def update(self):
+        out, end = self.out, len(self.out) // 3 * 4
+        out[0::3], out[1::3], out[2::3] = self.wire[1:end:4], self.wire[0:end:4], self.wire[2:end:4]
+        self.write(self.pin, out)
+
+
+def ws(*a, **k):
+    return (WS5 if os.path.exists(PIO) else WS)(*a, **k)
 
 
 class Spi:
@@ -144,13 +170,89 @@ class Nothing:
 # at full. WS2812 as on the boards. The HD can take 1.2 A in all, from its
 # circuit diagram. The Mini's is a safe guess: 45 mA a column, lit 1/8 of the time.
 KINDS = {
-    "hat": (64, WS, 1, 20),
-    "phat": (32, WS, 1, 20),
+    "hat": (64, ws, 1, 20),
+    "phat": (32, ws, 1, 20),
     "hd": (256, HD, 0, 2),
     "mini": (119, Mini, 0, 6),
-    "string": (STRING_MOST, WS, 1, 20),
+    "string": (STRING_MOST, ws, 1, 20),
     "none": (1, Nothing, 0, 0),
 }
+
+
+# How each one is wired: see panel.py. The first two are from Pimoroni's unicornhat
+# library; the others are how the classes above use them.
+WIRED = {
+    "hat": (8, 8, True, True),          # wide, high, along the columns, back and forth
+    "phat": (8, 4, False, False),
+    "hd": (16, 16, False, True),
+    "mini": (17, 7, True, True),
+}
+
+
+def layout(kind):
+    if kind not in WIRED:
+        return None
+    w, h, columns, zigzag = WIRED[kind]
+    return {"w": w, "h": h, "from": "tl", "columns": columns, "zigzag": zigzag, "move": "right",
+            "fill": "led", "wide": 1}
+
+
+fault = ""              # why the LEDs did not start
+
+
+def driver(kind):
+    """What makes the driver. If it will not start, the Pi carries on without
+    LEDs, so that the page is still there to choose others."""
+    def make(*a, **k):
+        global fault
+        try:
+            return KINDS[kind][1](*a, **k)
+        except Exception as e:
+            fault = str(e) or repr(e)
+            print("the LEDs did not start:", repr(e))
+            return Nothing()
+    return make
+
+
+def ready(model, using=None):
+    """The kinds this Pi is set up for. install.sh sees to the rest.
+    using is the kind it has now, if that started: the headphones' driver can be
+    there and do no harm, as on a Zero W."""
+    pin = ("hat", "phat", "string")
+    out = ["none"]
+    if os.path.exists("/dev/spidev0.0"):
+        out[:0] = ["hd", "mini"] if os.path.exists("/dev/spidev0.1") else ["hd"]
+    if any(m in model for m in ("Raspberry Pi 5", "Pi 500", "Compute Module 5")):
+        can = importlib.util.find_spec("adafruit_raspberry_pi5_neopixel_write") and os.path.exists(PIO)
+    else:
+        can = importlib.util.find_spec("rpi_ws281x") and not os.path.exists("/sys/module/snd_bcm2835")
+    if can or using in pin:
+        out[:0] = pin
+    return out
+
+
+def change(root, cfg, kind, count=None):
+    """Have these LEDs from the next start. Returns the settings to go with them."""
+    if kind not in KINDS:
+        raise ValueError("no such kind of LEDs")
+    most = KINDS[kind][0]
+    if kind == "string":
+        if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= most:
+            raise ValueError("a string has 1 to %d LEDs" % most)
+        most = count
+    was = chosen(root)
+    with open(root + "/pi.json.new", "w") as f:
+        json.dump(dict({"leds": kind}, **({"count": count} if kind == "string" else {})), f)
+    os.replace(root + "/pi.json.new", root + "/pi.json")
+    cfg = dict(cfg)
+    if kind == "string" or (kind, most) != was or "leds" not in cfg:
+        cfg["leds"] = most
+        m = cfg.get("matrix")
+        if kind != "string" or was[0] != "string" or m and m["w"] * m["h"] != most:
+            cfg["matrix"] = layout(kind)
+    if was[0] == "string" and kind != "string":     # it had its own supply: a panel has the Pi's
+        cfg["limit_ma"] = min(cfg.get("limit_ma", PANEL_MA), PANEL_MA)
+    return cfg
 
 
 def chosen(root):

@@ -2,6 +2,7 @@
 import fx
 
 NAME = "Aurora"
+LINE = True
 COLOURS = ((0, 255, 90), (0, 180, 160), (30, 60, 255), (150, 0, 220))
 SPEED = ("Wave movement", 0)
 

@@ -2,6 +2,7 @@
 import fx
 
 NAME = "Theatre chase"
+LINE = True
 COLOURS = ((255, 190, 110),)
 SPEED = ("Chase speed", 0)
 

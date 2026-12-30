@@ -2,6 +2,7 @@
 import fx
 
 NAME = "Icicles"
+DROPS = True
 COLOURS = ((220, 240, 255), (40, 110, 255))
 LENGTH = 1100   # mm in each icicle
 SPEED = ("Drip speed", 3072)

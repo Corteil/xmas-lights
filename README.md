@@ -173,7 +173,8 @@ Any Raspberry Pi can be one of the lights, the server, or both. Its code is in
 
    It asks which LEDs there are, and whether there is a server already. Run it
    again at any time to bring the Pi up to date; settings are kept. To change the
-   LEDs, or to answer the questions beforehand:
+   LEDs later, choose the Pi in the page's Settings: **LEDs on this Pi**. To answer
+   the questions beforehand:
 
        curl -fsSL https://raw.githubusercontent.com/Corteil/xmas-lights/main/pi/install.sh | sudo bash -s -- --leds none --server
 
@@ -185,17 +186,43 @@ set up the boards, which has the key:
 
 | `--leds` | What | Which Pi |
 |---|---|---|
-| `hat` | Unicorn HAT, 8x8 | up to a Pi 4 |
-| `phat` | Unicorn pHAT, 8x4 | up to a Pi 4 |
+| `hat` | Unicorn HAT, 8x8 | any |
+| `phat` | Unicorn pHAT, 8x4 | any |
 | `hd` | Unicorn HAT HD or Ubercorn, 16x16 | any |
 | `mini` | Unicorn HAT Mini, 17x7 | any |
-| `string` | WS2812 string, up to 300 (`--count 50`), data on GPIO 18 | up to a Pi 4 |
+| `string` | other WS2812 string or panel, up to 2000 (`--count 50`), data on GPIO 18 | any |
 | `none` | no LEDs: the server and web page only | any |
 
 A string needs its own 5 V supply, with its ground joined to the Pi's. Set
-**Max current** on the page to suit the supply. With `hat`, `phat` or `string`
-the headphone socket is turned off, as they use the same hardware. A panel is
-used as one long string that goes back and forth.
+**Max current** on the page to suit the supply: it can be up to 100 A for a
+string, and starts at 0.7 A, which is too little to light more than about 400
+LEDs. Long strings move less smoothly, as 1000 LEDs take 30 ms to send, and more
+so on a Pi Zero. The headphone socket is turned off, as it uses the same hardware
+as some of the LEDs.
+
+On a Pi 5 the HAT, pHAT and strings use Adafruit's NeoPixel driver for its PIO
+chip. The installer fetches it from PyPI, and it needs up to date Raspberry Pi OS.
+
+### Panels
+
+Any board can have a panel. In Settings, the board, **Panel layout**: the number of
+columns and rows, which corner the first LED is in, whether the wire goes along
+the rows or the columns, and whether it zigzags. **Save** then lights the top row
+red and the left column blue, to check it. Moving patterns such as Rainbow cross
+the panel in the direction you choose, and Icicles run down each column.
+
+In a lamp, or behind a diffuser, the colours of single LEDs mix. Set **Each colour
+fills** to whole columns or whole rows, and **How many together** to 2 or more for
+wider stripes. It is for every pattern: a Unicorn pHAT with 2 columns together
+shows four blocks of colour.
+
+The Unicorn HATs' wiring is filled in. It is used from the start on a new Pi; on
+one set up before 0.9.26, tick the box to have it. If a panel is mounted on its
+side, change the corner and rows or columns until the test looks right. Several
+panels joined together only work if the wire goes through them as if they were one.
+
+A Pi set up before 0.9.26 needs the installer once more before the page can offer
+every kind.
 
 After that `push.py` updates it with the rest.
 

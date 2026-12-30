@@ -198,13 +198,15 @@ def prepare(driver=None, root=None):
     global kind
     import hats
     kind, most = hats.chosen(root or os.environ.get("XMAS_ROOT", "/var/lib/xmas-lights"))
-    _, usual, idle, channel = hats.KINDS[kind]
-    driver = driver or usual
+    idle, channel = hats.KINDS[kind][2:]
+    driver = driver or hats.driver(kind)
     _micropython()
     sys.modules["plasma"] = types.SimpleNamespace(WS2812=driver)
     import board
     import leds
     leds.MOST, leds.IDLE_MA, leds.CHANNEL_MA = most, idle, channel
+    if kind == "string":
+        leds.MOST_MA = 100000       # it has a supply of its own
     board.board_id = ident
     board.is_2350 = lambda: False
     board.model = model
@@ -248,6 +250,7 @@ async def main(root, slot, key, port=80, ssdp=True):
         app.rest = 1
     app.updater.reset = lambda: stop(app, 0)
     app.power_off = lambda: power_off(app)
+    lamps(app, root)
     app.updater.running(slot)
     import board
     import events
@@ -289,6 +292,26 @@ async def main(root, slot, key, port=80, ssdp=True):
         traceback.print_exc()
         board.write_why("error", root + "/why")
         stop(app, 1)
+
+
+def lamps(app, root):
+    """Which LEDs, and changing them from the page."""
+    import board
+    import hats
+    import leds
+    app.lamps = {"kind": kind, "kinds": hats.ready(model(), None if hats.fault else kind), "most_ma": leds.MOST_MA}
+    if hats.fault:
+        app.lamps["fault"] = hats.fault[:100]
+
+    def change(data):
+        if data["kind"] in hats.KINDS and data["kind"] not in app.lamps["kinds"]:
+            raise ValueError("this Pi is not set up for those LEDs: run the installer on it again")
+        if app.updater.busy or app.updater.trial:
+            raise ValueError("an update is going on: try again in a few minutes")
+        # only saved: the LEDs there are now stay as they are until the restart
+        board.save(hats.change(root, app.cfg, data["kind"], data["count"]), root + board.CONFIG)
+        app.restart_soon()
+    app.change_lamps = change
 
 
 def share_cli(root, slot):

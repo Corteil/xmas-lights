@@ -16,8 +16,7 @@ computer must be able to log in to it with a key (ssh-copy-id). Settings, groups
 and schedules already on the Pi are kept. Afterwards tools/push.py updates it
 over the network, like the boards.
 
-For hat, phat and string it turns off the headphone socket, which uses the same
-hardware.
+It turns off the headphone socket, which uses the same hardware as some of them.
 """
 import argparse
 import getpass
@@ -77,7 +76,7 @@ def main():
     a.add_argument("host")
     a.add_argument("--name")
     a.add_argument("--leds", choices=("hat", "phat", "hd", "mini", "string", "none"))
-    a.add_argument("--count", type=int, help="LEDs in a string, up to 300")
+    a.add_argument("--count", type=int, help="LEDs in a string, up to 2000")
     a.add_argument("--set", help="which set of lights, if there is more than one on this Wi-Fi")
     a.add_argument("--server", action="store_true", help="make it the server")
     o = a.parse_args()

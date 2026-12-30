@@ -42,7 +42,7 @@ if not board.small():
     import server
     loading()
 
-VERSION = "0.9.25"
+VERSION = "0.9.26"
 FRAME_MS = 25
 SAVE_AFTER = 5000
 FIND_FOR = 60000
@@ -78,6 +78,7 @@ class App:
         self._offset = 0            # from this board's time to the shared clock
         self._offset_goal = 0
         self.frames = 0
+        self.lamps = {}             # on a Raspberry Pi: which LEDs it has, and could have
         self.rest = 0               # after each frame, wait at least this many times what it took
         self.slowest = 0
         self._save_state = 0        # up_ms when a save is due, or 0
@@ -89,6 +90,7 @@ class App:
         self.fleet = (server.Server if self.full else fleet.Fleet)(self, sock, root)
         self.events = events.Events(self) if self.full else Nothing()
         self.why = ""               # for the last start: see board.read_why
+        self.change_lamps = None    # set on a Raspberry Pi, which can have several kinds of LEDs
         self.power_off = None       # set on a Raspberry Pi, which must be shut down before unplugging
         if self.full:
             self.auth = auth.Auth(self)
@@ -105,7 +107,7 @@ class App:
 
     def report(self):
         """All about this board, for the server and the web page."""
-        out = {k: self.cfg[k] for k in ("name", "role", "set", "leds", "order", "string", "spacing_mm", "limit_ma",
+        out = {k: self.cfg[k] for k in ("name", "role", "set", "leds", "order", "string", "spacing_mm", "matrix", "limit_ma",
                                         "status_light", "status_sleep")}
         out["state"] = self.state.current()
         out["info"] = self.info()
@@ -187,7 +189,7 @@ class App:
         return self.fleet.settings()["host"] if self.cfg["role"] == "server" else self.id
 
     def info(self):
-        return {
+        out = {
             "board": board.model(),
             "version": VERSION, "slot": self.updater.slot,
             "trial": self.updater.trial, "failed": self.updater.failed, "uptime": self.up_ms // 1000,
@@ -201,6 +203,8 @@ class App:
             "slowest_ms": self.slowest, "clock": self.clock(),
             "first_led": "%02x%02x%02x" % tuple(self.leds.buf[:3]),
         }
+        out.update(self.lamps)
+        return out
 
     def state_changed(self):
         self.draw = None
@@ -222,9 +226,20 @@ class App:
         self._find_until = self.up_ms + FIND_FOR
 
     def test(self, colour):
-        """Light the whole string red (0), green (1) or blue (2), to check the order."""
+        """Light the whole string red (0), green (1) or blue (2), to check the order.
+        3 shows a panel's top row and left column."""
+        if colour == 3 and not self.panel():
+            raise ValueError("this board has no panel")
         self._test = colour
         self._test_until = self.up_ms + FIND_FOR
+
+    def panel(self):
+        """The LEDs in rows and columns, or None for a string."""
+        m = self.cfg.get("matrix")
+        if not m or m["w"] * m["h"] != self.leds.n:
+            return None
+        import panel                # not in the Stick's memory unless it has one
+        return panel.Panel(m)
 
     # -- the animation
 
@@ -244,7 +259,11 @@ class App:
             self._find = None
             L.setup(self.cfg["leds"], self.cfg["order"], self.cfg["limit_ma"])
         if self._test is not None and self.up_ms < self._test_until:
-            fx.fill(L.buf, L.n, *[255 if i == self._test else 0 for i in range(3)])
+            p = self.panel() if self._test == 3 else None
+            if p:
+                p.show(L.buf)
+            else:
+                fx.fill(L.buf, L.n, *[255 if i == self._test else 0 for i in range(3)])
             L.show(60)
             return
         if self.up_ms < self._identify_until:
@@ -257,7 +276,7 @@ class App:
             L.off()
             return
         if self.draw is None:
-            self.draw = self.state.make(L.n, self.cfg["spacing_mm"])
+            self.draw = self.state.make(L.n, self.cfg["spacing_mm"], self.panel())
             now = self.state.current()
             fixed = patterns.speed_of(patterns.load(now["pattern"]), now.get("choice")) is None
             self.factor = 256 if fixed else patterns.speed_factor(now["speed"])

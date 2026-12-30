@@ -2,6 +2,7 @@
 import fx
 
 NAME = "Ghosts"
+LINE = True
 GROUP = "Halloween"
 COLOURS = ((24, 0, 48), (200, 225, 255))
 GAP = 5000      # mm from one ghost to the next
