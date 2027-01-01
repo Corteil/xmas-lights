@@ -71,6 +71,11 @@ Flash, Chase, Random), Warm white (Steady, Sparkle), Candy cane (Chase, Still)
 and Red and green (Swap, Chase). Every pattern keeps its own speed, and every
 mode its own; Chase has its own block length.
 
+**Hide this board**, in a board's settings, leaves lights not in use out of the
+lists. It stays listed under Settings, to show it again. The Status tab says how
+many are hidden, with a button to show them, and `xmas status` names them. A
+hidden board that is plugged in still follows All lights, its groups and schedules.
+
 The password is off until you switch it on. With it on, Echos must be found again
 within 5 minutes ("Alexa, discover devices"); later, press "Let an Echo join"
 first. The page is not encrypted, so do not reuse a password that matters. If it

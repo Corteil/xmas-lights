@@ -115,6 +115,41 @@ class Settings(Base):
         self.assertEqual(asked, [self.boards[2].id])
 
 
+class Hide(Base):
+    async def test_hide_and_show(self):
+        window = self.boards[1]
+
+        async def hidden(board=0):
+            return [b["name"] for b in (await self.ask("/api/boards", board=board))[1]["boards"] if b.get("hidden")]
+
+        async def hide(on, who=window.id):
+            return (await self.ask("/api/boards/%s/hide" % who, {"hide": on}))[0]
+        window.sock.on = False
+        await self.until(lambda: not self.a.fleet.online(window.id))
+        self.assertEqual(await hidden(), [])                    # never by itself
+        for bad in ((1, window.id), (None, window.id), (True, "all"), (True, "nobody")):
+            self.assertEqual(await hide(*bad), 400, bad)
+        self.assertEqual(await hide(True), 200)                 # also while it is offline
+        self.assertEqual(await hidden(), ["Window"])
+        await self.ask("/api/settings", {"alexa_name": "Sparkles"})
+        self.assertEqual(await hidden(), ["Window"])            # other settings leave it be
+        window.sock.on = True
+        await self.until(lambda: self.a.fleet.online(window.id))
+        self.assertEqual(await hidden(), ["Window"])            # until it is unticked
+        # a new server knows it too
+        await self.until(lambda: self.boards[2].app.fleet.settings().get("hidden") == [window.id])
+        self.assertEqual(await hide(False), 200)
+        self.assertEqual(await hidden(), [])
+
+    async def test_forgotten_is_not_hidden(self):
+        window = self.boards[1]
+        await self.ask("/api/boards/%s/hide" % window.id, {"hide": True})
+        window.sock.on = False
+        await self.until(lambda: not self.a.fleet.online(window.id))
+        self.assertEqual((await self.ask("/api/boards/%s/forget" % window.id, {}))[0], 200)
+        self.assertEqual(self.a.fleet.settings()["hidden"], [])
+
+
 class Status(Base):
     async def test_gone_back_restarted(self):
         b = self.boards[1]

@@ -213,8 +213,13 @@ def showing(b, names):
     return (text, "33") if s["brightness"] <= 5 else text
 
 
+def in_use(all_):
+    """The boards, without those set to be hidden."""
+    return [b for b in all_["boards"] if not b.get("hidden")]
+
+
 def missed(r, all_):
-    who = [name_of(b) for b in all_["boards"] if b["id"] in r["missed"]]
+    who = [name_of(b) for b in in_use(all_) if b["id"] in r["missed"]]
     if who:
         raise Wrong("Did not get it: " + ", ".join(who))
 
@@ -228,7 +233,7 @@ def status(s, o):
     if o.json:
         return print(json.dumps(dict(all_, **more), indent=1))
     rows, off = [], []
-    for b in all_["boards"]:
+    for b in in_use(all_):
         name = name_of(b) + (" (server)" if b["id"] == all_["me"] else "")
         if not b["online"]:
             off.append(name_of(b))
@@ -240,6 +245,9 @@ def status(s, o):
     table(("Name", "Showing", "Signal", "Running for", "Power", "Version", "Address"), rows)
     n = len(rows)
     print("\n" + (paint("%d of %d online" % (n - len(off), n), "31") if off else "All %d online" % n))
+    away = [name_of(b) for b in all_["boards"] if b.get("hidden")]
+    if away:
+        print("Hidden: " + ", ".join(away))
     u = more.get("update")
     if u and u.get("new"):
         print("Version %s is ready: xmas update install" % u["new"])
@@ -670,7 +678,7 @@ class Live:
 
     def rows(self, order):
         """[(id, name, boards, is it one board)]"""
-        boards = sorted(self.all["boards"], key={
+        boards = sorted(in_use(self.all), key={
             0: lambda b: name_of(b).lower(), 1: lambda b: b["info"]["signal"] or 0 if b["online"] else -999,
             2: lambda b: -b["info"]["ma"] if b["online"] else 1}[order])
         by = {b["id"]: b for b in boards}
@@ -737,7 +745,7 @@ class Top:
         w.erase()
         rows = L.rows(self.order)
         self.at = max(0, min(self.at, len(rows) - 1))
-        boards = L.all["boards"]
+        boards = in_use(L.all)
         on = [b for b in boards if b["online"]]
         amps = sum(b["info"]["ma"] for b in on) / 1000
         x = self.put(0, 1, "X-mass Lights", self.bold | self.yellow)

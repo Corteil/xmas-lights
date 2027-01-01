@@ -332,6 +332,19 @@ class Server(fleet.Fleet):
             raise ValueError("it is in that set already")
         return {"set": name, "server": body.get("server") is True}
 
+    def hide(self, who, on):
+        """Leave a board out of the lists on the page, or not. Kept here and not
+        on the board, as the one to hide is often unplugged."""
+        if not isinstance(on, bool):
+            raise ValueError("hide must be true or false")
+        if self.members(who) != [who]:
+            raise ValueError("only one board at a time")
+        have = self.shared.get("settings")
+        away = have.get("hidden", [])
+        if (who in away) != on:
+            away = away + [who] if on else [b for b in away if b != who]
+            self.shared.set("settings", dict(have, hidden=away))
+
     def forget(self, who):
         if self.online(who):
             raise ValueError("that board is online")
@@ -340,6 +353,7 @@ class Server(fleet.Fleet):
             raise ValueError("no such board")
         del known[who]
         self.boards.pop(who, None)
+        self.hide(who, False)
         self.shared.set("boards", known)
         groups = self.shared.get("groups")
         if any(who in g["boards"] for g in groups):
@@ -360,6 +374,10 @@ class Server(fleet.Fleet):
                 boards.append(dict(self.boards[who][2], id=who, online=self.online(who)))
             else:
                 boards.append({"id": who, "name": self.shared.get("boards")[who], "online": False})
+        away = self.settings().get("hidden", ())
+        for b in boards:
+            if b["id"] in away:
+                b["hidden"] = True
         boards.sort(key=lambda b: (b["name"] or b["id"]).lower())
         return {"me": self.app.id, "server": True, "boards": boards,
                 "groups": self.shared.get("groups")}

@@ -184,6 +184,8 @@ p.bad{color:var(--bad)!important}
 <div class="card"><h2>Alexa</h2><p id="asum"></p><dl id="echos"></dl><h2 style="margin-top:16px">Last commands</h2><ul class="list" id="acmds" tabindex="0" aria-label="Last commands"></ul></div></div>
 </section>
 <section class="pane" id="p-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+<div class="card" id="hidebox" hidden><label class="ck"><input type="checkbox" id="hide"> Hide this board</label>
+<p style="margin:10px 0 0">For lights not in use. It is left out of the lists under Lights and Status, but works as before when it is plugged in. Untick this to show it again.</p></div>
 <div id="board" class="pane">
 <div class="card" id="lamps" hidden><h2>LEDs on this Pi</h2><div class="f" style="grid-template-columns:minmax(0,1fr)">
 <label for="lkind">Kind of LEDs</label><select id="lkind" style="width:100%"></select>
@@ -276,6 +278,8 @@ const $=id=>document.getElementById(id);
 let pats=[],st={},cfg={},queue=null,sending=false,dragging=false;
 let boards=[],groups=[],me='',isServer=true,sel='',tab='lights',part='board',before='',locked=false;
 const nameOf=b=>b.name||b.id,online=()=>boards.filter(b=>b.online);
+// A board can be hidden in its settings. While it is the one chosen it stays in the list.
+const shown=(l=boards)=>l.filter(b=>!b.hidden||b.id===sel);
 // Which boards does the choice cover?
 function chosen(){
   if(sel==='all')return boards;
@@ -311,7 +315,7 @@ async function send(change){
   sending=false;refresh();
 }
 function note(t){$('note').textContent=t||'';$('note').hidden=!t}
-function missed(ids){note(ids&&ids.length?'Not changed, as offline: '+ids.map(i=>nameOf(boards.find(b=>b.id===i)||{id:i})).join(', '):'')}
+function missed(ids){ids=(ids||[]).filter(i=>!boards.some(b=>b.id===i&&b.hidden&&!b.online&&i!==sel));note(ids&&ids.length?'Not changed, as offline: '+ids.map(i=>nameOf(boards.find(b=>b.id===i)||{id:i})).join(', '):'')}
 const say=(t,bad)=>{$('msg').textContent=t;$('msg').className=bad?'bad':''};
 // The string (the longest, for several boards) in 100 mm steps, as sizes are.
 const length=()=>Math.max(10,...chosen().filter(b=>b.online).map(b=>b.leds*b.spacing_mm/100));
@@ -486,9 +490,11 @@ function drawSide(list){
 }
 function drawWho(){
   const list=[],many={};
-  if(tab!=='settings'&&isServer&&boards.length>1)list.push(['all','All lights',boards]);
-  if(tab!=='settings')for(const g of groups)list.push(['group:'+g.id,g.name,boards.filter(b=>g.boards.includes(b.id))]);
-  for(const b of boards)list.push([b.id,nameOf(b),[b]]);
+  const some=l=>{const s=shown(l);return s.length?s:l};        // a group of hidden boards only is not empty
+  if(tab!=='settings'&&isServer&&boards.length>1)list.push(['all','All lights',some(boards)]);
+  if(tab!=='settings')for(const g of groups)list.push(['group:'+g.id,g.name,some(boards.filter(b=>g.boards.includes(b.id)))]);
+  const have=tab==='settings'?boards:shown();     // all of them there, to be able to show one again
+  for(const b of have)list.push([b.id,nameOf(b),[b]]);
   drawSide(list);
   const key=JSON.stringify(list.map(([i,n,b])=>[i,n,b.map(x=>[x.online,x.state&&x.state.on])]))+sel+(tab==='settings');
   const busy=document.activeElement;
@@ -498,7 +504,7 @@ function drawWho(){
   const had=$('who').contains(document.activeElement)?document.activeElement.dataset.id:null;
   // More than six groups or boards: a drop-down instead of a button each.
   const kind=id=>id==='all'?'':id.startsWith('group:')?'group':'board';
-  const count={group:tab==='settings'?0:groups.length,board:boards.length},parts=[];
+  const count={group:tab==='settings'?0:groups.length,board:have.length},parts=[];
   // Groups are a drop-down whenever boards are, even with none made yet.
   for(const k of ['group','board'])if(count[k]>6||(k==='group'&&tab!=='settings'&&isServer&&count.board>6)){
     const s=document.createElement('select');s.dataset.id=k;s.setAttribute('aria-label','Choose a '+k);
@@ -537,6 +543,7 @@ function show(fresh){
   $('empty').hidden=!!lead||!picks;
   $('emptyt').textContent=!all.length?'There are no boards in this group yet. Add some under Groups.':one?'This board is offline. Check that it has power.':'None of these boards is online.';
   $('forget').hidden=!(one&&!one.online&&isServer);
+  $('hidebox').hidden=!(one&&isServer&&tab==='settings'&&part==='board');if(one&&!hiding)$('hide').checked=!!one.hidden;
   $('board').hidden=part!=='board'||!(one&&lead);
   $('tab-schedules').hidden=$('tab-groups').hidden=!isServer;$('setwhich').hidden=tab!=='settings'||!isServer;
   drawBadge();if(tab==='status')drawStatus();
@@ -567,7 +574,7 @@ function go(to,what,quiet){
   if(tab==='settings'&&(to!=='settings'||what==='server')){if(!$('fbox').hidden)stop();if(testing!==null)test(null);if(before&&to!=='settings'){sel=before;before=''}}
   if(!isServer&&(to==='schedules'||to==='groups'))to='lights';
   tab=to;
-  if(to==='lights'&&what)sel=what;
+  if(to==='lights'){if(what)sel=what;else if(boards.some(b=>b.id===sel&&b.hidden))sel='all'}
   if(to==='settings'){
     part=what==='server'&&isServer?'server':'board';
     if(what&&what!=='server'&&what!=='board'){if(!before)before=sel;sel=what}
@@ -607,7 +614,7 @@ $('login').onsubmit=async e=>{
   b.disabled=false;
 };
 // --- Status
-let stat={ago:{},events:[],alexa:{echos:{},log:[]}},order=['name',1],open={};
+let stat={ago:{},events:[],alexa:{echos:{},log:[]}},order=['name',1],open={},every=false;
 const span=s=>s<90?Math.round(s)+' s':s<5400?Math.round(s/60)+' min':s<129600?(s/3600).toFixed(s<36000?1:0)+' h':Math.round(s/86400)+' days';
 const mine=()=>(boards.find(b=>b.id===me&&b.info)||{info:{}}).info.version;
 // What is wrong with a board, the worst first. [how bad, text]
@@ -625,21 +632,22 @@ function wrong(b){
 const tiny=b=>/2040/.test(b.info&&b.info.board);
 // dBm in words. Below -75 messages start to get lost.
 const air=s=>s==null?'Cable':(s>=-60?'Excellent':s>=-75?'Good':'Poor')+' ('+s+' dBm)';
-function drawBadge(){const n=boards.filter(b=>wrong(b).length).length+(stat.update&&stat.update.new?1:0),t=$('tab-status');t.textContent='Status';if(n){const i=document.createElement('i');i.textContent=n;t.append(i)}t.setAttribute('aria-label','Status'+(n?', '+n+(n>1?' boards need':' board needs')+' a look':''))}
+function drawBadge(){const n=boards.filter(b=>!b.hidden).filter(b=>wrong(b).length).length+(stat.update&&stat.update.new?1:0),t=$('tab-status');t.textContent='Status';if(n){const i=document.createElement('i');i.textContent=n;t.append(i)}t.setAttribute('aria-label','Status'+(n?', '+n+(n>1?' boards need':' board needs')+' a look':''))}
 async function loadStatus(){try{stat=await call('/api/status');drawStatus()}catch(e){}}
 const facts=b=>{const i=b.info;return{Role:b.role==='server'?'Server':'Client',...(b.set?{Set:b.set}:{}),Board:i.board,ID:b.id,Address:i.ip||'–',Version:i.version+(i.trial?' (on trial)':i.failed?' (the last update did not work)':''),Signal:air(i.signal),'Wi-Fi':i.ssid||(i.signal==null?'–':'not known'),'Running for':span(i.uptime)+({power:', since the power came on',froze:', since it stopped working',error:', since an error',update:', since an update',asked:', since it was asked to restart',off:', since it was shut down',wifi:', since its Wi-Fi was changed'}[i.why]||''),'Wi-Fi joined':i.joins===1?'once':i.joins+' times','Power in use':'about '+(i.ma/1000).toFixed(2)+' A of '+b.limit_ma/1000+' A','Free memory':i.memory>1e8?Math.round(i.memory/1048576)+' MB':Math.round(i.memory/1024)+' KB','Slowest picture':i.slowest_ms+' ms'}};
 const pairs=(el,o)=>el.replaceChildren(...Object.entries(o).flatMap(([k,v])=>{const a=document.createElement('dt'),d=document.createElement('dd');a.textContent=k;d.textContent=v;return[a,d]}));
 const COLS=[['name','Name',b=>nameOf(b).toLowerCase()],['up','Online',b=>b.online?0:1],['shows','Showing',b=>b.state?(b.state.on?b.state.pattern:'~'):'~~'],['signal','Signal',b=>b.info?-(b.info.signal??0):999],['uptime','Running for',b=>b.info?b.info.uptime:0],['ma','Power',b=>b.info?-b.info.ma:0],['version','Version',b=>b.info?b.info.version:''],['ip','Address',b=>b.info&&b.info.ip?+b.info.ip.split('.')[3]:999]];
 function drawStatus(){
-  const bad=boards.flatMap(b=>wrong(b).map(w=>[w[0],nameOf(b)+' '+w[1]])).sort((a,b)=>b[0]-a[0]),up=online().length,h=document.createElement('b');
-  h.textContent=up===boards.length?(up>1?'All '+up+' online':'Online'):up+' of '+boards.length+' online';h.className=bad.length?'':'fine';
+  const list=every?boards:boards.filter(b=>!b.hidden),away=boards.filter(b=>b.hidden).length;
+  const bad=list.flatMap(b=>wrong(b).map(w=>[w[0],nameOf(b)+' '+w[1]])).sort((a,b)=>b[0]-a[0]),up=list.filter(b=>b.online).length,h=document.createElement('b');
+  h.textContent=up===list.length?(up>1?'All '+up+' online':'Online'):up+' of '+list.length+' online';h.className=bad.length?'':'fine';
   const ul=document.createElement('ul');ul.append(...bad.map(w=>{const l=document.createElement('li');l.textContent=w[1];if(w[0]>4)l.className='ill';return l}));
-  const text=h.textContent+JSON.stringify(bad);
-  if($('sum').dataset.t!==text){$('sum').dataset.t=text;$('sum').replaceChildren(h,...(bad.length?[ul]:[]))}
+  const text=h.textContent+JSON.stringify(bad)+away+every;
+  if($('sum').dataset.t!==text){$('sum').dataset.t=text;const p=document.createElement('p'),s=document.createElement('button');p.style.margin='10px 0 0';s.id='sall';s.textContent=every?'Leave out':'Show';s.style.marginLeft='10px';s.onclick=()=>{every=!every;drawStatus();$('sall').focus()};p.append(away+(away>1?' boards are':' board is')+' hidden.',s);$('sum').replaceChildren(h,...(bad.length?[ul]:[]),...(away?[p]:[]))}
   const focus=document.activeElement,fid=$('p-status').contains(focus)?focus.dataset.f:null;
   const hr=document.createElement('tr');hr.append(...COLS.map(([k,n])=>{const t=document.createElement('th'),b=document.createElement('button');t.scope='col';b.textContent=n+(order[0]===k?(order[1]>0?' ▾':' ▴'):'');b.dataset.f='h'+k;t.setAttribute('aria-sort',order[0]!==k?'none':order[1]>0?'ascending':'descending');b.onclick=()=>{order=[k,order[0]===k?-order[1]:1];drawStatus()};t.append(b);return t}));
   hr.append(Object.assign(document.createElement('th'),{scope:'col',textContent:'Identify'}));$('shead').replaceChildren(hr);
-  const f=COLS.find(c=>c[0]===order[0])[2],rows=[...boards].sort((a,b)=>{const x=f(a),y=f(b);return(x<y?-1:x>y?1:nameOf(a)<nameOf(b)?-1:1)*order[1]});
+  const f=COLS.find(c=>c[0]===order[0])[2],rows=[...list].sort((a,b)=>{const x=f(a),y=f(b);return(x<y?-1:x>y?1:nameOf(a)<nameOf(b)?-1:1)*order[1]});
   const keep=$('srows').querySelector('.sure');if(keep)return;          // a button is waiting for its second press
   $('srows').replaceChildren(...rows.flatMap(b=>{
     const tr=document.createElement('tr'),i=b.info||{},s=b.state,ago=stat.ago[b.id];
@@ -810,6 +818,7 @@ function paintGroups(){
     const n=document.createElement('input');n.type='text';n.maxLength=24;n.value=g.name;n.placeholder='Group name';n.setAttribute('aria-label','Group name');n.oninput=()=>g.name=n.value;
     d.append(n);
     for(const b of boards){
+      if(b.hidden&&!g.boards.includes(b.id))continue;
       const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=g.boards.includes(b.id);
       c.onchange=()=>{g.boards=g.boards.filter(i=>i!==b.id);if(c.checked)g.boards.push(b.id)};
       l.append(c,nameOf(b));d.append(l);
@@ -833,6 +842,8 @@ async function promote(id){
 }
 $('promote').onclick=()=>promote(sel);twice($('restart'),'Restart',()=>restart(chosen()[0]),'Press again to restart');twice($('shutdown'),'Shut down',()=>shutdown(chosen()[0]),'Press again to shut down');$('takeover').onclick=()=>promote(me);
 twice($('setgo'),'Move',()=>moveSet(),'Press again to move');
+let hiding=false;
+$('hide').onchange=async()=>{hiding=true;try{await call(url('hide'),{hide:$('hide').checked})}catch(e){note(e.told?e.message:'Not saved: cannot reach the lights')}hiding=false;refresh().catch(()=>{})};
 $('forget').onclick=async()=>{try{await call(url('forget'),{});await refresh()}catch(e){if(e.told)note(e.message)}};
 for(const k of ['brightness','speed','size']){
   $(k).oninput=()=>send({[k]:+$(k).value});
@@ -1013,7 +1024,7 @@ function paintWho(who){
   const head=t=>{const h=document.createElement('h3');h.textContent=t;return h};
   const ids=groups.map(g=>'group:'+g.id);for(const w of who)if(w.startsWith('group:')&&!ids.includes(w))ids.push(w);
   const none=document.createElement('p');none.textContent='None yet. Tick some boards below to make one.';
-  const bs=boards.map(b=>b.id);for(const w of who)if(w!=='all'&&!w.startsWith('group:')&&!bs.includes(w))bs.push(w);
+  const bs=boards.filter(b=>!b.hidden||who.includes(b.id)).map(b=>b.id);for(const w of who)if(w!=='all'&&!w.startsWith('group:')&&!bs.includes(w))bs.push(w);
   $('swho').replaceChildren(...(boards.length>1?[row('all'),head('Groups'),...(ids.length?ids.map(row):[none]),head('Boards')]:[]),...bs.map(row));
   $('sgname').value='';canGroup();
 }
